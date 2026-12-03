@@ -23,7 +23,7 @@ import { Analise, Api, Cliente, Comparacao, ItemAnalise, NovaAnalise, ResultadoA
 
 const hoje = () => new Date().toISOString().slice(0, 10);
 const inicioDoMes = () => hoje().slice(0, 8) + '01';
-type Aba = 'analises' | 'comparar' | 'conexao' | 'nova';
+type Aba = 'analises' | 'comparar' | 'conexao';
 const br = (iso: string) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '');
 
 @Component({
@@ -39,6 +39,7 @@ export class ClienteDetalhe implements OnInit {
   private dialogo = inject(PoDialogService);
   @ViewChild('modalItens', { static: true }) modalItens!: PoModalComponent;
   @ViewChild('modalResultado', { static: true }) modalResultado!: PoModalComponent;
+  @ViewChild('modalNova', { static: true }) modalNova!: PoModalComponent;
 
   readonly id = input.required<string>();
   readonly cliente = signal<Cliente | null>(null);
@@ -49,7 +50,7 @@ export class ClienteDetalhe implements OnInit {
     items: [{ label: 'Clientes', link: '/clientes' }, { label: this.cliente()?.nome_fantasia ?? '...' }],
   }));
   readonly acoes: PoPageAction[] = [
-    { label: 'Nova análise', icon: 'an an-play', action: () => this.irPara(this.conexaoPronta() ? 'nova' : 'conexao') },
+    { label: 'Nova análise', icon: 'an an-play', action: () => this.abrirNova() },
     { label: 'Excluir cliente', icon: 'an an-trash', type: 'danger', action: () => this.excluirCliente() },
   ];
 
@@ -169,6 +170,8 @@ export class ClienteDetalhe implements OnInit {
   };
   readonly executando = signal(false);
   readonly testando = signal(false);
+  readonly acaoExecutar: PoModalAction = { label: 'Executar análise', action: () => this.executar() };
+  readonly acaoCancelarNova: PoModalAction = { label: 'Cancelar', action: () => this.modalNova.close() };
   readonly senhaSalva = signal(false);
   readonly testeConexao = signal<{ ok: boolean; mensagem: string } | null>(null);
   readonly resultado = signal<ResultadoAnalise | null>(null);
@@ -353,10 +356,20 @@ export class ClienteDetalhe implements OnInit {
       });
   }
 
+  abrirNova() {
+    if (!this.conexaoPronta()) {
+      this.aviso.warning('Preencha e teste a conexão com o Protheus antes da primeira análise.');
+      this.irPara('conexao');
+      return;
+    }
+    this.modalNova.open();
+  }
+
   executar() {
     const f = this.form;
     if (!this.conexaoPronta()) {
       this.aviso.warning('Preencha a conexão antes de executar.');
+      this.modalNova.close();
       this.irPara('conexao');
       return;
     }
@@ -364,6 +377,7 @@ export class ClienteDetalhe implements OnInit {
       this.aviso.warning('Selecione pelo menos um módulo.');
       return;
     }
+    this.modalNova.close();
     this.executando.set(true);
     this.resultado.set(null);
     this.erroAnalise.set('');

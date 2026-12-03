@@ -47,7 +47,7 @@
           <i class="an an-chart-line-up"></i>
           <h3>Nenhuma análise ainda</h3>
           <p>Rode a primeira análise para começar a acompanhar a base deste cliente.</p>
-          <po-button p-label="Nova análise" p-icon="an an-play" p-kind="primary" (p-click)="irPara('nova')" />
+          <po-button p-label="Nova análise" p-icon="an an-play" p-kind="primary" (p-click)="abrirNova()" />
         </div>
       }
     </po-tab>
@@ -188,72 +188,17 @@
             (p-click)="testarConexao()"
           />
           <po-button
-            p-label="Ir para a análise"
+            p-label="Nova análise"
             p-icon="an an-arrow-right"
             p-kind="primary"
             p-size="large"
             [p-disabled]="!conexaoPronta()"
-            (p-click)="irPara('nova')"
+            (p-click)="abrirNova()"
           />
         </div>
       </form>
     </po-tab>
 
-    <po-tab p-label="Nova análise" [p-active]="aba() === 'nova'" (p-click)="irPara('nova')">
-      <form class="form" (ngSubmit)="executar()">
-        <div class="resumo-conexao" [class.pendente]="!conexaoPronta()">
-          <i class="an" [class.an-plugs-connected]="conexaoPronta()" [class.an-plugs]="!conexaoPronta()"></i>
-          <div>
-            @if (conexaoPronta()) {
-              <strong>{{ form.url_raiz }}</strong>
-              <span>
-                Usuário {{ form.usuario }}{{ form.empresa ? ' · Empresa ' + form.empresa : '' }}{{
-                  form.filial ? ' · Filial ' + form.filial : ''
-                }}
-              </span>
-            } @else {
-              <strong>Conexão não preenchida</strong>
-              <span>Informe a URL, o usuário e a senha na aba Conexão antes de executar.</span>
-            }
-          </div>
-          <po-button p-label="Alterar conexão" p-kind="tertiary" (p-click)="irPara('conexao')" />
-        </div>
-
-        <h3 class="titulo-secao">Período e módulos</h3>
-        <div class="grade-form">
-          <po-datepicker name="inicio" p-label="Data inicial" p-format="dd/mm/yyyy" p-required [(ngModel)]="form.data_inicio" />
-          <po-datepicker name="fim" p-label="Data final" p-format="dd/mm/yyyy" p-required [(ngModel)]="form.data_fim" />
-          <po-input name="descricao" p-label="Descrição" [p-optional]="true" p-placeholder="Ex.: Fechamento de novembro" [(ngModel)]="form.descricao" />
-        </div>
-        <po-checkbox-group name="modulos" p-label="Módulos" [p-columns]="3" [p-options]="opcoesModulos()" [ngModel]="form.modulos" (ngModelChange)="form.modulos = $event" />
-
-        <div class="criar">
-          <po-switch
-            name="criar"
-            p-label-on="Sim"
-            p-label-off="Não"
-            p-label="Criar os campos de auditoria nas tabelas que não têm"
-            [(ngModel)]="form.criar_campos"
-          />
-          <p>
-            Cria S_T_A_M_P_ e I_N_S_D_T no banco pelo zStampAPI. Só os registros incluídos ou alterados depois disso
-            entram na contagem. Use com acesso exclusivo às tabelas.
-          </p>
-        </div>
-
-        <div class="rodape-form">
-          <po-button
-            p-label="Executar análise"
-            p-icon="an an-play"
-            p-kind="primary"
-            p-size="large"
-            [p-loading]="executando()"
-            (p-click)="executar()"
-          />
-        </div>
-      </form>
-
-    </po-tab>
   </po-tabs>
 </po-page-default>
 
@@ -320,4 +265,48 @@
 
         <po-table [p-columns]="colunasResultado" [p-items]="linhasResultado()" p-striped p-hide-columns-manager [p-height]="320" />
       }
+</po-modal>
+
+<po-modal #modalNova p-title="Nova análise" p-size="lg" [p-primary-action]="acaoExecutar" [p-secondary-action]="acaoCancelarNova">
+  <form class="form" (ngSubmit)="executar()">
+        <div class="resumo-conexao" [class.pendente]="!conexaoPronta()">
+          <i class="an" [class.an-plugs-connected]="conexaoPronta()" [class.an-plugs]="!conexaoPronta()"></i>
+          <div>
+            @if (conexaoPronta()) {
+              <strong>{{ form.url_raiz }}</strong>
+              <span>
+                Usuário {{ form.usuario }}{{ form.empresa ? ' · Empresa ' + form.empresa : '' }}{{
+                  form.filial ? ' · Filial ' + form.filial : ''
+                }}
+              </span>
+            } @else {
+              <strong>Conexão não preenchida</strong>
+              <span>Informe a URL, o usuário e a senha na aba Conexão antes de executar.</span>
+            }
+          </div>
+          <po-button p-label="Alterar conexão" p-kind="tertiary" (p-click)="modalNova.close(); irPara('conexao')" />
+        </div>
+
+        <div class="grade-form">
+          <po-datepicker name="inicio" p-label="Data inicial" p-format="dd/mm/yyyy" p-required [(ngModel)]="form.data_inicio" />
+          <po-datepicker name="fim" p-label="Data final" p-format="dd/mm/yyyy" p-required [(ngModel)]="form.data_fim" />
+          <po-input name="descricao" p-label="Descrição" [p-optional]="true" p-placeholder="Ex.: Fechamento de novembro" [(ngModel)]="form.descricao" />
+        </div>
+        <po-checkbox-group name="modulos" p-label="Módulos" [p-columns]="3" [p-options]="opcoesModulos()" [ngModel]="form.modulos" (ngModelChange)="form.modulos = $event" />
+
+        <div class="criar">
+          <po-switch
+            name="criar"
+            p-label-on="Sim"
+            p-label-off="Não"
+            p-label="Criar os campos de auditoria nas tabelas que não têm"
+            [(ngModel)]="form.criar_campos"
+          />
+          <p>
+            Cria S_T_A_M_P_ e I_N_S_D_T no banco pelo zStampAPI. Só os registros incluídos ou alterados depois disso
+            entram na contagem. Use com acesso exclusivo às tabelas.
+          </p>
+        </div>
+
+      </form>
 </po-modal>
