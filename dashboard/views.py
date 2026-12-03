@@ -1,4 +1,5 @@
 """Telas do Dashboard: clientes, cadastro, análises e comparação."""
+import html
 from datetime import date, datetime, timedelta
 
 import pandas as pd
@@ -7,6 +8,7 @@ import streamlit as st
 
 from . import cnpj as cnpj_util
 from . import db
+from .estilo import cabecalho
 from .comparacao import diferenca, matriz, rotulo_analise
 from .config import MAPA_MODULOS
 from .protheus import ProtheusErro, consultar_tabela
@@ -34,13 +36,13 @@ def abrir_cliente(cliente_id: int | None) -> None:
 
 # ===================================================================== início
 def tela_inicial(usuario: dict) -> None:
-    st.title("🏢 Clientes")
+    cabecalho("Clientes", "Cadastre seus clientes pelo CNPJ e acompanhe a evolução da base.", ["Início", "Clientes"])
 
-    with st.expander("➕ Cadastrar novo cliente", expanded=not db.listar_clientes(usuario["email"])):
+    with st.expander("Cadastrar novo cliente", icon=":material/add_business:", expanded=not db.listar_clientes(usuario["email"])):
         _form_cadastro(usuario)
 
     busca = st.text_input("Buscar cliente", placeholder="Nome fantasia, razão social ou CNPJ",
-                          label_visibility="collapsed")
+                          label_visibility="collapsed", icon=":material/search:")
     clientes = db.listar_clientes(usuario["email"], cnpj_util.limpar(busca) if busca and cnpj_util.limpar(busca).isdigit() else busca)
 
     if not clientes:
@@ -51,13 +53,15 @@ def tela_inicial(usuario: dict) -> None:
         with st.container(border=True):
             col1, col2, col3 = st.columns([4, 2, 1], vertical_alignment="center")
             with col1:
-                st.markdown(f"**{c['nome_fantasia']}**")
-                st.caption(" · ".join(x for x in (cnpj_util.formatar(c["cnpj"]), c["razao_social"]) if x))
+                meta = " · ".join(x for x in (cnpj_util.formatar(c["cnpj"]), c["razao_social"]) if x)
+                st.markdown(f'<div class="cliente-nome">{html.escape(c["nome_fantasia"])}</div>'
+                            f'<div class="cliente-meta">{html.escape(meta)}</div>', unsafe_allow_html=True)
             with col2:
-                st.caption(f"{c['total_analises']} análise(s)")
-                st.caption(f"Última: {_data_br(c['ultima_analise'])}")
+                st.markdown(f'<span class="selo">{c["total_analises"]} análise(s)</span>'
+                            f'<div class="cliente-meta" style="margin-top:4px">Última: {_data_br(c["ultima_analise"])}</div>',
+                            unsafe_allow_html=True)
             with col3:
-                st.button("Abrir", key=f"abrir_{c['id']}", use_container_width=True,
+                st.button("Abrir", key=f"abrir_{c['id']}", use_container_width=True, type="primary",
                           on_click=abrir_cliente, args=(c["id"],))
 
 
@@ -132,15 +136,13 @@ def tela_cliente(cliente_id: int, usuario: dict) -> None:
         st.button("← Voltar para clientes", on_click=abrir_cliente, args=(None,))
         return
 
-    st.button("← Clientes", on_click=abrir_cliente, args=(None,))
-    st.title(f"🏢 {cliente['nome_fantasia']}")
     partes = [f"CNPJ {cnpj_util.formatar(cliente['cnpj'])}", cliente.get("razao_social")]
     if cliente.get("municipio"):
         partes.append(f"{cliente['municipio']}/{cliente['uf']}")
-    st.caption(" · ".join(p for p in partes if p))
+    cabecalho(cliente["nome_fantasia"], " · ".join(p for p in partes if p), ["Início", "Clientes", cliente["nome_fantasia"]])
 
     analises = db.listar_analises(cliente_id)
-    aba_hist, aba_evol, aba_nova = st.tabs(["📋 Análises realizadas", "📈 Comparar e evolução", "🚀 Nova análise"])
+    aba_hist, aba_evol, aba_nova = st.tabs([":material/history: Análises realizadas", ":material/monitoring: Comparar e evolução", ":material/add_chart: Nova análise"])
     with aba_hist:
         _historico(analises, usuario)
     with aba_evol:
