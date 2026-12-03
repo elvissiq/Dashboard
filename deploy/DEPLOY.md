@@ -1,8 +1,9 @@
 # Hospedando o Dashboard na VPS Oracle (sem Docker)
 
-Arquitetura: **Nginx (HTTPS) → Streamlit em 127.0.0.1:8501 (serviço systemd) → SQLite em `/opt/dashboard/data`**.
-O app roda com Python 3.12 instalado pelo `uv` dentro de `/opt/dashboard/.venv`, sem mexer no Python do sistema.
-Consumo típico: 150 a 250 MB de RAM.
+Arquitetura: **Nginx (HTTPS) → API Python (FastAPI/uvicorn) em 127.0.0.1:8501 (serviço systemd) → SQLite em `/opt/dashboard/data`**.
+A mesma API entrega as telas em **Angular + PO UI**, que já vêm compiladas no repositório (`web/dist`), então a VPS **não precisa de Node**.
+O Python 3.12 é instalado pelo `uv` dentro de `/opt/dashboard/.venv`, sem mexer no Python do sistema.
+Consumo típico: 60 a 120 MB de RAM.
 
 > **Atenção:** agora quem chama a API `zStampAPI` dos clientes é a VPS, e não mais o seu computador.
 > A URL REST do Protheus de cada cliente precisa estar acessível pela internet a partir da VPS
@@ -51,7 +52,7 @@ Como você já serve outros sites com HTTPS nessa VPS, as portas **80** e **443*
     sudo firewall-cmd --permanent --add-service=http --add-service=https && sudo firewall-cmd --reload
     ```
 
-**Não** abra a porta 8501: o Streamlit só escuta em `127.0.0.1` e é acessado pelo Nginx.
+**Não** abra a porta 8501: a API só escuta em `127.0.0.1` e é acessado pelo Nginx.
 
 ## 4. (Só na VPS de 1 GB) Criar swap
 
@@ -130,6 +131,9 @@ Abra `https://dashboard.protheus-vpsoracle.duckdns.org` e entre com sua conta Go
 sudo bash /opt/dashboard/deploy/instalar_vps.sh
 ```
 
+Vindo da versão em Streamlit, é só rodar o mesmo comando: o serviço passa a usar a API nova na mesma porta,
+o Nginx e o certificado continuam iguais, e os clientes e análises já cadastrados são mantidos.
+
 Os dados (`/opt/dashboard/data`), o `secrets.toml` e o `/etc/dashboard.env` são preservados.
 
 ## Backup
@@ -146,7 +150,17 @@ sudo sqlite3 /opt/dashboard/data/dashboard.db ".backup '/home/ubuntu/dashboard-$
 | Sintoma | Causa provável |
 |---|---|
 | Google mostra `redirect_uri_mismatch` | O endereço em `secrets.toml` não é idêntico ao cadastrado no Google (https, subdomínio, `/oauth2callback`). |
-| Página fica carregando para sempre | Faltam os cabeçalhos de WebSocket no Nginx (`Upgrade`/`Connection`). |
+| Aparece "Interface não compilada" | A pasta `web/dist` não veio no código. Rode o `instalar_vps.sh` de novo. |
 | "Acesso não autorizado" após o login | O e-mail não está em `ALLOWED_EMAILS`/`ALLOWED_DOMAINS`. Ajuste e rode `sudo systemctl restart dashboard`. |
 | Falha de rede ao gerar análise | A VPS não alcança a URL REST do Protheus do cliente (veja o aviso no topo). |
 | Ver logs | `sudo journalctl -u dashboard -f` |
+
+## Desenvolvimento (no seu computador)
+
+```bash
+pip install -r requirements.txt
+DEV_LOGIN_EMAIL=voce@exemplo.com uvicorn api.main:app --port 8501   # entra sem Google, só para testes
+cd web && npm ci && npx ng build                                    # recompila as telas em web/dist
+```
+
+Depois de mudar as telas, rode o `ng build` e faça commit da pasta `web/dist` junto.

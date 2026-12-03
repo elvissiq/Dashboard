@@ -21,9 +21,10 @@ if [ -d "$APP_DIR/.git" ]; then
 else
   git clone --depth 1 --branch "$BRANCH" "$REPO" "$APP_DIR"
 fi
-mkdir -p "$APP_DIR/data"
+mkdir -p "$APP_DIR/data" "$APP_DIR/.streamlit"
 
-# 3. Python 3.12 + dependências via uv (não mexe no Python do sistema)
+# 3. Python 3.12 + dependências via uv (não mexe no Python do sistema).
+#    As telas em Angular já vêm compiladas em web/dist, então a VPS não precisa de Node.
 if ! command -v uv &>/dev/null && [ ! -x /usr/local/bin/uv ]; then
   curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin INSTALLER_NO_MODIFY_PATH=1 sh
 fi

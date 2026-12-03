@@ -1,0 +1,87 @@
+<po-page-default p-title="Clientes" [p-actions]="acoes">
+  @if (bemVindo()) {
+    <div class="faixa">
+      <i class="an an-hand-waving"></i>
+      <div><strong>Conta criada.</strong> Comece cadastrando o primeiro cliente pelo CNPJ.</div>
+    </div>
+  }
+
+  <div class="barra">
+    <po-input
+      class="busca"
+      name="busca"
+      p-placeholder="Buscar por nome, razão social ou CNPJ"
+      p-icon="an an-magnifying-glass"
+      p-clean
+      [ngModel]="busca"
+      (ngModelChange)="buscar($event)"
+    />
+    <span class="contagem">{{ clientes().length }} cliente(s)</span>
+  </div>
+
+  @if (carregando() && !clientes().length) {
+    <po-loading-overlay p-text="Carregando clientes" />
+  } @else if (!clientes().length) {
+    <div class="vazio">
+      <i class="an an-buildings"></i>
+      <h3>{{ busca ? 'Nenhum cliente encontrado' : 'Nenhum cliente cadastrado ainda' }}</h3>
+      <p>{{ busca ? 'Tente outro termo de busca.' : 'Cadastre um cliente pelo CNPJ para começar as análises.' }}</p>
+      @if (!busca) {
+        <po-button p-label="Cadastrar cliente" p-icon="an an-plus" (p-click)="abrirNovo()" />
+      }
+    </div>
+  } @else {
+    <div class="grade">
+      @for (c of clientes(); track c.id) {
+        <button type="button" class="cartao" (click)="abrir(c)">
+          <div class="topo">
+            <span class="avatar">{{ iniciais(c.nome_fantasia) }}</span>
+            <div class="nomes">
+              <strong>{{ c.nome_fantasia }}</strong>
+              <span>{{ c.razao_social || '—' }}</span>
+            </div>
+          </div>
+          <dl>
+            <div><dt>CNPJ</dt><dd>{{ c.cnpj_formatado }}</dd></div>
+            <div><dt>Cidade</dt><dd>{{ c.municipio ? c.municipio + '/' + c.uf : '—' }}</dd></div>
+            <div><dt>Análises</dt><dd>{{ c.total_analises ?? 0 }}</dd></div>
+            <div>
+              <dt>Última análise</dt>
+              <dd>{{ c.ultima_analise ? (c.ultima_analise | date: 'dd/MM/yyyy') : 'Nenhuma' }}</dd>
+            </div>
+          </dl>
+          <span class="abrir">Abrir cliente <i class="an an-arrow-right"></i></span>
+        </button>
+      }
+    </div>
+  }
+</po-page-default>
+
+<po-modal #modalNovo p-title="Novo cliente" p-size="md" [p-primary-action]="cadastrar" [p-secondary-action]="cancelar">
+  <p class="explica">Informe o CNPJ. Os dados são buscados na Receita e você confirma o nome fantasia antes de salvar.</p>
+  <div class="linha-cnpj">
+    <po-input
+      class="campo-cnpj"
+      name="cnpj"
+      p-label="CNPJ"
+      p-placeholder="00.000.000/0000-00"
+      p-upper-case
+      [(ngModel)]="cnpj"
+      (p-enter)="consultar()"
+    />
+    <po-button p-label="Consultar" p-icon="an an-magnifying-glass" [p-loading]="consultando()" (p-click)="consultar()" />
+  </div>
+
+  @if (avisoCnpj()) {
+    <div class="alerta"><i class="an an-warning"></i> {{ avisoCnpj() }}</div>
+  }
+
+  @if (dados(); as d) {
+    <div class="dados">
+      <po-info p-label="Razão social" [p-value]="d.razao_social || '—'" />
+      <po-info p-label="Situação" [p-value]="d.situacao || '—'" />
+      <po-info p-label="Cidade" [p-value]="d.municipio ? d.municipio + '/' + d.uf : '—'" />
+    </div>
+    <po-input name="fantasia" p-label="Nome fantasia" p-help="Confirme ou ajuste como o cliente vai aparecer." p-required [(ngModel)]="nomeFantasia" />
+  }
+</po-modal>

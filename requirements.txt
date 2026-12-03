@@ -1,4 +1,7 @@
-streamlit[auth]==1.68.0
+fastapi==0.165.1
+uvicorn==0.54.0
+authlib==1.9.11
+httpx==0.29.0
+itsdangerous==2.2.0
 pandas==3.0.5
-plotly==7.2.0
 requests==2.34.2

@@ -1,0 +1,225 @@
+<po-page-default
+  [p-title]="cliente()?.nome_fantasia ?? 'Cliente'"
+  [p-subtitle]="cliente() ? 'CNPJ ' + cliente()!.cnpj_formatado + (cliente()!.razao_social ? ' · ' + cliente()!.razao_social : '') : ''"
+  [p-breadcrumb]="breadcrumb()"
+  [p-actions]="acoes"
+>
+  <section class="kpis">
+    <div class="kpi">
+      <i class="an an-list-checks"></i>
+      <div><span>Análises realizadas</span><strong>{{ analises().length }}</strong></div>
+    </div>
+    <div class="kpi">
+      <i class="an an-calendar-check"></i>
+      <div>
+        <span>Última análise</span>
+        <strong>{{ ultima() ? (ultima()!.criado_em | date: 'dd/MM/yyyy') : '—' }}</strong>
+      </div>
+    </div>
+    <div class="kpi">
+      <i class="an an-database"></i>
+      <div>
+        <span>Registros na última</span>
+        <strong>{{ ultima() ? (ultima()!.total_registros | number) : '—' }}</strong>
+      </div>
+    </div>
+    <div class="kpi">
+      <i class="an an-map-pin"></i>
+      <div>
+        <span>Cidade</span>
+        <strong>{{ cliente()?.municipio ? cliente()!.municipio + '/' + cliente()!.uf : '—' }}</strong>
+      </div>
+    </div>
+  </section>
+
+  <po-tabs>
+    <po-tab p-label="Análises realizadas" [p-active]="aba() === 'analises'" (p-click)="irPara('analises')">
+      @if (analises().length) {
+        <po-table
+          [p-columns]="colunasAnalises"
+          [p-items]="linhasAnalises()"
+          [p-actions]="acoesAnalises"
+          p-striped
+          p-hide-columns-manager
+        />
+      } @else {
+        <div class="vazio">
+          <i class="an an-chart-line-up"></i>
+          <h3>Nenhuma análise ainda</h3>
+          <p>Rode a primeira análise para começar a acompanhar a base deste cliente.</p>
+          <po-button p-label="Nova análise" p-icon="an an-play" p-kind="primary" (p-click)="irPara('nova')" />
+        </div>
+      }
+    </po-tab>
+
+    <po-tab p-label="Comparar e evolução" [p-active]="aba() === 'comparar'" (p-click)="irPara('comparar')">
+      @if (analises().length < 2) {
+        <div class="vazio">
+          <i class="an an-chart-line"></i>
+          <h3>É preciso ter duas análises</h3>
+          <p>Depois da segunda análise você vê aqui a evolução e a diferença entre elas.</p>
+        </div>
+      } @else {
+        <div class="filtros">
+          <po-multiselect
+            class="f-largo"
+            name="selecionadas"
+            p-label="Análises na evolução"
+            [p-options]="opcoesAnalises()"
+            [ngModel]="selecionadas"
+            (ngModelChange)="mudarSelecao($event)"
+          />
+          <po-select
+            name="base"
+            p-label="Comparar de (base)"
+            [p-options]="opcoesBase()"
+            [ngModel]="base"
+            (ngModelChange)="base = $event; comparar()"
+          />
+          <po-select
+            name="comparada"
+            p-label="Até (comparada)"
+            [p-options]="opcoesBase()"
+            [ngModel]="comparada"
+            (ngModelChange)="comparada = $event; comparar()"
+          />
+        </div>
+
+        @if (comparacao(); as c) {
+          <section class="kpis">
+            <div class="kpi"><div><span>Total na base</span><strong>{{ c.total_base | number }}</strong></div></div>
+            <div class="kpi"><div><span>Total na comparada</span><strong>{{ c.total_comparada | number }}</strong></div></div>
+            <div class="kpi" [class.sobe]="variacaoTotal() > 0" [class.desce]="variacaoTotal() < 0">
+              <div>
+                <span>Variação</span>
+                <strong>
+                  {{ variacaoTotal() > 0 ? '+' : '' }}{{ variacaoTotal() | number }}
+                  @if (variacaoTotalPct() !== null) {
+                    <small>({{ variacaoTotalPct()! > 0 ? '+' : '' }}{{ variacaoTotalPct() | number: '1.0-1' }}%)</small>
+                  }
+                </strong>
+              </div>
+            </div>
+          </section>
+
+          <div class="graficos">
+            <po-chart
+              p-title="Total de registros por análise"
+              [p-type]="tipoColuna"
+              [p-series]="serieTotal()"
+              [p-categories]="categorias()"
+              [p-height]="320"
+              [p-data-label]="{ fixed: true }"
+            />
+            <po-chart
+              p-title="Evolução das maiores tabelas"
+              [p-type]="tipoLinha"
+              [p-series]="seriesTabelas()"
+              [p-categories]="categorias()"
+              [p-options]="opcoesGrafico"
+              [p-height]="320"
+            />
+          </div>
+
+          <div class="cab-secao">
+            <h3 class="titulo-secao">Diferença por tabela</h3>
+            <po-button p-label="Exportar CSV" p-icon="an an-download-simple" p-kind="secondary" (p-click)="exportarCsv()" />
+          </div>
+          <po-table [p-columns]="colunasVariacao" [p-items]="linhasVariacao()" p-striped p-hide-columns-manager [p-loading]="comparando()" />
+        }
+      }
+    </po-tab>
+
+    <po-tab p-label="Nova análise" [p-active]="aba() === 'nova'" (p-click)="irPara('nova')">
+      <form class="form" (ngSubmit)="executar()">
+        <h3 class="titulo-secao">Conexão com o Protheus</h3>
+        <div class="grade-form">
+          <po-input
+            class="col-2"
+            name="url"
+            p-label="URL do REST"
+            p-placeholder="https://servidor:porta/rest"
+            p-help="Endereço do REST do Protheus, normalmente terminando em /rest."
+            p-required
+            [(ngModel)]="form.url_raiz"
+          />
+          <po-input name="filial" p-label="Filial" p-placeholder="Ex.: 01" [p-optional]="true" [(ngModel)]="form.filial" />
+          <po-input name="usuario" p-label="Usuário" p-required [(ngModel)]="form.usuario" />
+          <po-password name="senha" p-label="Senha" p-required p-no-autocomplete [(ngModel)]="form.senha" />
+        </div>
+
+        <h3 class="titulo-secao">Período e módulos</h3>
+        <div class="grade-form">
+          <po-datepicker name="inicio" p-label="Data inicial" p-format="dd/mm/yyyy" p-required [(ngModel)]="form.data_inicio" />
+          <po-datepicker name="fim" p-label="Data final" p-format="dd/mm/yyyy" p-required [(ngModel)]="form.data_fim" />
+          <po-input name="descricao" p-label="Descrição" [p-optional]="true" p-placeholder="Ex.: Fechamento de novembro" [(ngModel)]="form.descricao" />
+        </div>
+        <po-checkbox-group name="modulos" p-label="Módulos" [p-columns]="3" [p-options]="opcoesModulos()" [ngModel]="form.modulos" (ngModelChange)="form.modulos = $event" />
+
+        <div class="criar">
+          <po-switch
+            name="criar"
+            p-label-on="Sim"
+            p-label-off="Não"
+            p-label="Criar os campos de auditoria nas tabelas que não têm"
+            [(ngModel)]="form.criar_campos"
+          />
+          <p>
+            Cria S_T_A_M_P_ e I_N_S_D_T no banco pelo zStampAPI. Só os registros incluídos ou alterados depois disso
+            entram na contagem. Use com acesso exclusivo às tabelas.
+          </p>
+        </div>
+
+        <div class="rodape-form">
+          <po-button
+            p-label="Executar análise"
+            p-icon="an an-play"
+            p-kind="primary"
+            p-size="large"
+            [p-loading]="executando()"
+            (p-click)="executar()"
+          />
+        </div>
+      </form>
+
+      @if (erroAnalise()) {
+        <div class="alerta erro"><i class="an an-warning-circle"></i> {{ erroAnalise() }}</div>
+      }
+
+      @if (resultado(); as r) {
+        <h3 class="titulo-secao">Resultado</h3>
+        <section class="kpis">
+          <div class="kpi"><div><span>Tabelas contadas</span><strong>{{ r.itens.length }}</strong></div></div>
+          <div class="kpi"><div><span>Registros</span><strong>{{ totalResultado() | number }}</strong></div></div>
+          <div class="kpi"><div><span>Sem auditoria</span><strong>{{ r.sem_auditoria.length }}</strong></div></div>
+          <div class="kpi"><div><span>Com erro</span><strong>{{ r.erros.length }}</strong></div></div>
+        </section>
+
+        @if (r.sem_auditoria.length) {
+          <div class="alerta">
+            <i class="an an-warning"></i>
+            <div>
+              <strong>Tabelas sem os campos de auditoria (ficaram fora da contagem):</strong>
+              {{ r.sem_auditoria.map(t => t.tabela).join(', ') }}. Para incluí-las, marque a opção de criar os campos e rode de novo.
+            </div>
+          </div>
+        }
+        @if (r.criadas.length) {
+          <div class="alerta info">
+            <i class="an an-check-circle"></i>
+            <div><strong>Campos criados em:</strong> {{ r.criadas.map(t => t.tabela).join(', ') }}.</div>
+          </div>
+        }
+        @for (e of r.erros; track e.tabela) {
+          <div class="alerta erro"><i class="an an-x-circle"></i> {{ e.tabela }}: {{ e.mensagem }}</div>
+        }
+
+        <po-table [p-columns]="colunasResultado" [p-items]="linhasResultado()" p-striped p-hide-columns-manager />
+      }
+    </po-tab>
+  </po-tabs>
+</po-page-default>
+
+<po-modal #modalItens [p-title]="'Análise #' + (analiseAberta()?.id ?? '')" p-size="lg">
+  <po-table [p-columns]="colunasItens" [p-items]="itensAbertos()" p-striped p-hide-columns-manager [p-loading]="!itensAbertos().length" />
+</po-modal>

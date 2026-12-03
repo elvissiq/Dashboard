@@ -1,0 +1,38 @@
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+}
+body {
+  background: var(--color-neutral-light-05, #f4f6f8);
+}
+
+/* Cor da marca (azul-petróleo) sobre o tema padrão do PO UI */
+html:root:root {
+  --color-brand-01-lightest: #e6f6fa;
+  --color-brand-01-lighter: #b3e4f0;
+  --color-brand-01-light: #5cc4dd;
+  --color-brand-01-base: #0c9abe;
+  --color-brand-01-dark: #0a7c9a;
+  --color-brand-01-darker: #085e75;
+  --color-brand-01-darkest: #053f4f;
+  --color-action-default: #0a7fa0;
+  --color-action-hover: #086a86;
+  --color-action-pressed: #065469;
+  --color-action-focus: #0c9abe;
+  --color-action-lightest: #e6f6fa;
+}
+html.tema-escuro:root:root {
+  --color-brand-01-lightest: #0d3440;
+  --color-brand-01-lighter: #12505f;
+  --color-brand-01-light: #1b7590;
+  --color-brand-01-base: #3cc3e3;
+  --color-brand-01-dark: #6dd3ec;
+  --color-brand-01-darker: #9be1f2;
+  --color-brand-01-darkest: #cdf0f9;
+  --color-action-default: #3cc3e3;
+  --color-action-hover: #6dd3ec;
+  --color-action-pressed: #9be1f2;
+  --color-action-focus: #3cc3e3;
+  --color-action-lightest: #0d3440;
+}

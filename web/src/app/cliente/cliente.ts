@@ -1,0 +1,342 @@
+import { DatePipe, DecimalPipe } from '@angular/common';
+import { Component, OnInit, ViewChild, computed, inject, input, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
+import {
+  PoBreadcrumb,
+  PoChartOptions,
+  PoChartSerie,
+  PoChartType,
+  PoCheckboxGroupOption,
+  PoDialogService,
+  PoModalComponent,
+  PoModule,
+  PoMultiselectOption,
+  PoNotificationService,
+  PoPageAction,
+  PoSelectOption,
+  PoTableAction,
+  PoTableColumn,
+} from '@po-ui/ng-components';
+import { Analise, Api, Cliente, Comparacao, ItemAnalise, NovaAnalise, ResultadoAnalise, mensagemErro } from '../api';
+
+const hoje = () => new Date().toISOString().slice(0, 10);
+const inicioDoMes = () => hoje().slice(0, 8) + '01';
+const br = (iso: string) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '');
+
+@Component({
+  selector: 'app-cliente',
+  imports: [PoModule, FormsModule, DatePipe, DecimalPipe],
+  templateUrl: './cliente.html',
+  styleUrl: './cliente.css',
+})
+export class ClienteDetalhe implements OnInit {
+  private api = inject(Api);
+  private router = inject(Router);
+  private aviso = inject(PoNotificationService);
+  private dialogo = inject(PoDialogService);
+  @ViewChild('modalItens', { static: true }) modalItens!: PoModalComponent;
+
+  readonly id = input.required<string>();
+  readonly cliente = signal<Cliente | null>(null);
+  readonly analises = signal<Analise[]>([]);
+  readonly aba = signal<'analises' | 'comparar' | 'nova'>('analises');
+
+  readonly breadcrumb = computed<PoBreadcrumb>(() => ({
+    items: [{ label: 'Clientes', link: '/clientes' }, { label: this.cliente()?.nome_fantasia ?? '...' }],
+  }));
+  readonly acoes: PoPageAction[] = [
+    { label: 'Nova análise', icon: 'an an-play', action: () => this.aba.set('nova') },
+    { label: 'Excluir cliente', icon: 'an an-trash', type: 'danger', action: () => this.excluirCliente() },
+  ];
+
+  readonly ultima = computed(() => this.analises()[0] ?? null);
+
+  // ---------------------------------------------------------------- análises realizadas
+  readonly colunasAnalises: PoTableColumn[] = [
+    { property: 'id', label: '#', width: '70px' },
+    { property: 'criado_em', label: 'Realizada em', type: 'dateTime', format: 'dd/MM/yyyy HH:mm' },
+    { property: 'periodo', label: 'Período' },
+    { property: 'filial', label: 'Filial' },
+    { property: 'modulosTexto', label: 'Módulos' },
+    { property: 'total_tabelas', label: 'Tabelas', type: 'number' },
+    { property: 'total_registros', label: 'Registros', type: 'number' },
+    { property: 'descricao', label: 'Descrição' },
+  ];
+  readonly linhasAnalises = computed(() =>
+    this.analises().map((a) => ({
+      ...a,
+      periodo: `${br(a.data_inicio)} a ${br(a.data_fim)}`,
+      modulosTexto: (a.modulos ?? []).join(', '),
+    })),
+  );
+  readonly acoesAnalises: PoTableAction[] = [
+    { label: 'Ver tabelas', icon: 'an an-list-bullets', action: (a: Analise) => this.verItens(a) },
+    { label: 'Excluir', icon: 'an an-trash', type: 'danger', action: (a: Analise) => this.excluirAnalise(a) },
+  ];
+
+  readonly analiseAberta = signal<Analise | null>(null);
+  readonly itensAbertos = signal<ItemAnalise[]>([]);
+  readonly colunasItens: PoTableColumn[] = [
+    { property: 'tabela', label: 'Tabela', width: '90px' },
+    { property: 'nome', label: 'Descrição' },
+    { property: 'quantidade', label: 'Registros', type: 'number' },
+    { property: 'inclusoes', label: 'Inclusões no período', type: 'number' },
+  ];
+
+  // ---------------------------------------------------------------- comparação
+  selecionadas: number[] = [];
+  base?: number;
+  comparada?: number;
+  readonly comparacao = signal<Comparacao | null>(null);
+  readonly comparando = signal(false);
+  readonly opcoesAnalises = computed<PoMultiselectOption[]>(() =>
+    this.analises().map((a) => ({ value: a.id, label: a.rotulo })),
+  );
+  readonly opcoesBase = computed<PoSelectOption[]>(() =>
+    (this.comparacao()?.analises ?? []).map((a) => ({ value: a.id, label: a.rotulo })),
+  );
+  readonly colunasVariacao: PoTableColumn[] = [
+    { property: 'tabela', label: 'Tabela' },
+    { property: 'base', label: 'Base', type: 'number' },
+    { property: 'comparada', label: 'Comparada', type: 'number' },
+    {
+      property: 'variacao',
+      label: 'Variação',
+      type: 'number',
+      color: (r: any) => (r.variacao > 0 ? 'color-11' : r.variacao < 0 ? 'color-07' : 'color-08'),
+    },
+    { property: 'pct', label: 'Variação %' },
+  ];
+  readonly linhasVariacao = computed(() =>
+    (this.comparacao()?.variacao ?? []).map((v) => ({
+      ...v,
+      pct:
+        v.variacao_pct === null
+          ? v.base === null
+            ? 'nova'
+            : '—'
+          : `${v.variacao_pct > 0 ? '+' : ''}${v.variacao_pct.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`,
+    })),
+  );
+  readonly variacaoTotal = computed(() => {
+    const c = this.comparacao();
+    return c ? c.total_comparada - c.total_base : 0;
+  });
+  readonly variacaoTotalPct = computed(() => {
+    const c = this.comparacao();
+    return c && c.total_base ? ((c.total_comparada - c.total_base) / c.total_base) * 100 : null;
+  });
+  readonly categorias = computed(() => (this.comparacao()?.analises ?? []).map((a) => {
+      const [id, resto = ''] = a.rotulo.split(' · ');
+      return `${id} · ${resto.slice(0, 5)}`;
+    }));
+  readonly tipoLinha = PoChartType.Line;
+  readonly tipoColuna = PoChartType.Column;
+  readonly serieTotal = computed<PoChartSerie[]>(() => {
+    const c = this.comparacao();
+    if (!c) return [];
+    const totais = c.analises.map((_, i) => c.series.reduce((s, x) => s + (x.valores[i] ?? 0), 0));
+    return [{ label: 'Total de registros', data: totais, color: '#0c9abe' }];
+  });
+  readonly seriesTabelas = computed<PoChartSerie[]>(() => {
+    const c = this.comparacao();
+    if (!c) return [];
+    const ult = c.analises.length - 1;
+    return [...c.series]
+      .sort((a, b) => (b.valores[ult] ?? 0) - (a.valores[ult] ?? 0))
+      .slice(0, 8)
+      .map((s) => ({ label: s.tabela, data: s.valores.map((v) => v ?? 0) }));
+  });
+  readonly opcoesGrafico: PoChartOptions = { fillPoints: true, axis: { gridLines: 5 } } as PoChartOptions;
+
+  // ---------------------------------------------------------------- nova análise
+  readonly opcoesModulos = signal<PoCheckboxGroupOption[]>([]);
+  form: NovaAnalise = {
+    url_raiz: '',
+    usuario: '',
+    senha: '',
+    filial: '',
+    data_inicio: inicioDoMes(),
+    data_fim: hoje(),
+    modulos: [],
+    descricao: '',
+    criar_campos: false,
+  };
+  readonly executando = signal(false);
+  readonly resultado = signal<ResultadoAnalise | null>(null);
+  readonly erroAnalise = signal('');
+  readonly colunasResultado: PoTableColumn[] = [
+    { property: 'tabela', label: 'Tabela', width: '90px' },
+    { property: 'nome', label: 'Descrição' },
+    { property: 'quantidade', label: 'Registros', type: 'number' },
+    { property: 'inclusoes', label: 'Inclusões no período', type: 'number' },
+    {
+      property: 'situacao',
+      label: 'Situação',
+      type: 'label',
+      labels: [
+        { value: 'ok', label: 'Contada', color: 'color-11' },
+        { value: 'criada', label: 'Campos criados', color: 'color-02' },
+        { value: 'sem', label: 'Sem auditoria', color: 'color-08' },
+      ],
+    },
+  ];
+  readonly linhasResultado = computed(() => {
+    const r = this.resultado();
+    if (!r) return [];
+    return [
+      ...r.itens.map((i) => ({ ...i, situacao: i.campos_criados ? 'criada' : 'ok' })),
+      ...r.sem_auditoria.map((i) => ({ ...i, quantidade: null, inclusoes: null, situacao: 'sem' })),
+    ].sort((a, b) => a.tabela.localeCompare(b.tabela));
+  });
+  readonly totalResultado = computed(() => (this.resultado()?.itens ?? []).reduce((s, i) => s + i.quantidade, 0));
+
+  ngOnInit() {
+    const id = Number(this.id());
+    this.api.cliente(id).subscribe({
+      next: (c) => {
+        this.cliente.set(c);
+        this.form.url_raiz = c.url_raiz ?? '';
+        this.form.usuario = c.usuario_api ?? '';
+        this.form.filial = c.filial ?? '';
+      },
+      error: (e) => {
+        this.aviso.error(mensagemErro(e));
+        this.router.navigateByUrl('/clientes');
+      },
+    });
+    this.api.modulos().subscribe((ms) => {
+      this.opcoesModulos.set(ms.map((m) => ({ value: m.nome, label: `${m.nome} (${m.tabelas.length})` })));
+    });
+    this.carregarAnalises();
+  }
+
+  carregarAnalises(depois?: () => void) {
+    this.api.analises(Number(this.id())).subscribe((l) => {
+      this.analises.set(l);
+      // padrão da comparação: as 6 análises mais recentes
+      this.selecionadas = l.slice(0, 6).map((a) => a.id);
+      this.base = undefined;
+      this.comparada = undefined;
+      this.comparar();
+      depois?.();
+    });
+  }
+
+  // ---------------------------------------------------------------- ações
+  verItens(a: Analise) {
+    this.analiseAberta.set(a);
+    this.itensAbertos.set([]);
+    this.modalItens.open();
+    this.api.itensAnalise(a.cliente_id, a.id).subscribe((i) => this.itensAbertos.set(i));
+  }
+
+  excluirAnalise(a: Analise) {
+    this.dialogo.confirm({
+      title: 'Excluir análise',
+      message: `Excluir a análise #${a.id} (${br(a.data_inicio)} a ${br(a.data_fim)})? Isso não pode ser desfeito.`,
+      literals: { confirm: 'Excluir', cancel: 'Cancelar' },
+      confirm: () =>
+        this.api.excluirAnalise(a.cliente_id, a.id).subscribe(() => {
+          this.aviso.success('Análise excluída.');
+          this.carregarAnalises();
+        }),
+    });
+  }
+
+  excluirCliente() {
+    const c = this.cliente();
+    if (!c) return;
+    this.dialogo.confirm({
+      title: 'Excluir cliente',
+      message: `Excluir ${c.nome_fantasia} e todas as suas análises? Isso não pode ser desfeito.`,
+      literals: { confirm: 'Excluir', cancel: 'Cancelar' },
+      confirm: () =>
+        this.api.excluirCliente(c.id).subscribe(() => {
+          this.aviso.success('Cliente excluído.');
+          this.router.navigateByUrl('/clientes');
+        }),
+    });
+  }
+
+  comparar() {
+    if (this.selecionadas.length < 2) {
+      this.comparacao.set(null);
+      return;
+    }
+    this.comparando.set(true);
+    this.api.comparacao(Number(this.id()), this.selecionadas, this.base, this.comparada).subscribe({
+      next: (c) => {
+        this.comparacao.set(c);
+        this.base = c.base;
+        this.comparada = c.comparada;
+        this.comparando.set(false);
+      },
+      error: (e) => {
+        this.comparando.set(false);
+        this.aviso.error(mensagemErro(e));
+      },
+    });
+  }
+
+  mudarSelecao(ids: number[]) {
+    this.selecionadas = ids ?? [];
+    this.base = undefined;
+    this.comparada = undefined;
+    this.comparar();
+  }
+
+  executar() {
+    const f = this.form;
+    const faltando = [
+      !f.url_raiz && 'URL do REST',
+      !f.usuario && 'usuário',
+      !f.senha && 'senha',
+      !f.modulos.length && 'módulos',
+    ].filter(Boolean);
+    if (faltando.length) {
+      this.aviso.warning(`Preencha: ${faltando.join(', ')}.`);
+      return;
+    }
+    this.executando.set(true);
+    this.resultado.set(null);
+    this.erroAnalise.set('');
+    this.api.novaAnalise(Number(this.id()), f).subscribe({
+      next: (r) => {
+        this.executando.set(false);
+        this.resultado.set(r);
+        if (r.analise_id) {
+          this.aviso.success(`Análise #${r.analise_id} salva.`);
+          this.carregarAnalises();
+        } else {
+          this.aviso.warning('Nenhuma tabela pôde ser contada, então a análise não foi salva.');
+        }
+      },
+      error: (e) => {
+        this.executando.set(false);
+        this.erroAnalise.set(mensagemErro(e));
+      },
+    });
+  }
+
+  exportarCsv() {
+    const c = this.comparacao();
+    if (!c) return;
+    const n = (v: number | null) => (v === null ? '' : String(v).replace('.', ','));
+    const linhas = [
+      ['Tabela', 'Base', 'Comparada', 'Variação', 'Variação %'],
+      ...c.variacao.map((v) => [v.tabela, n(v.base), n(v.comparada), n(v.variacao), n(v.variacao_pct)]),
+    ];
+    const csv = '\ufeff' + linhas.map((l) => l.map((x) => `"${String(x).replace(/"/g, '""')}"`).join(';')).join('\r\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    a.download = `comparacao-${this.cliente()?.cnpj ?? ''}-${c.base}-${c.comparada}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  irPara(aba: 'analises' | 'comparar' | 'nova') {
+    this.aba.set(aba);
+  }
+}
