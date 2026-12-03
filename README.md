@@ -88,18 +88,6 @@ inclusões e alterações feitas **depois** de criados: o histórico anterior n�
 | `deploy/` | Instalação na VPS (systemd + Nginx) e guia [`deploy/DEPLOY.md`](deploy/DEPLOY.md) |
 | `tests/` | Testes (`pytest`) |
 
-## Rodar localmente (desenvolvimento)
-
-```bash
-python3 -m venv .venv && . .venv/bin/activate
-pip install -r requirements.txt pytest
-DEV_LOGIN_EMAIL=voce@exemplo.com uvicorn api.main:app --port 8501   # pula o login Google; NUNCA use na VPS
-pytest -q
-
-# telas (Node 22): recompila em web/dist
-cd web && npm ci && npx ng build
-```
-
 ## Hospedar na VPS
 
 Veja o passo a passo em [`deploy/DEPLOY.md`](deploy/DEPLOY.md).
