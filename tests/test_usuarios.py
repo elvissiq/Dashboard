@@ -39,3 +39,19 @@ def test_migracao_v1_preserva_analises(tmp_path):
     assert db.obter_cliente(1, "a@x.com", caminho=c)["nome_fantasia"] == "X"
     assert db.listar_analises(1, caminho=c)[0]["id"] == an
     db.criar_cliente("11222333000181", "Y", "", "b@x.com", caminho=c)
+    # depois da migração ainda dá para gravar análises (a FK não pode apontar para clientes_v1)
+    db.salvar_analise(1, date(2026, 2, 1), date(2026, 2, 2), "", [], [], "a@x.com", caminho=c)
+
+
+def test_repara_fk_quebrada_para_clientes_v1(tmp_path):
+    """Bancos migrados pela versão antiga ficaram com analises.cliente_id -> clientes_v1."""
+    c = str(tmp_path / "quebrado.db")
+    db.inicializar(c)
+    db.criar_cliente("11222333000181", "X", "", "a@x.com", caminho=c)
+    con = sqlite3.connect(c)
+    con.execute("PRAGMA writable_schema = ON")
+    con.execute("UPDATE sqlite_master SET sql = replace(sql, 'REFERENCES clientes(id)', 'REFERENCES \"clientes_v1\"(id)') WHERE name = 'analises'")
+    con.commit(); con.close()
+    db.inicializar(c)
+    an = db.salvar_analise(1, date(2026, 1, 1), date(2026, 1, 2), "", [], [{"tabela": "SA1", "nome": "C", "quantidade": 3}], "a@x.com", caminho=c)
+    assert db.listar_analises(1, caminho=c)[0]["id"] == an

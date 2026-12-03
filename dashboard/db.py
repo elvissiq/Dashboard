@@ -84,6 +84,8 @@ def _migrar(con: sqlite3.Connection) -> None:
         return
     con.commit()
     con.execute("PRAGMA foreign_keys = OFF")  # evita apagar as análises ao recriar a tabela
+    # Sem isso o SQLite reescreve a FK de analises para apontar para clientes_v1
+    con.execute("PRAGMA legacy_alter_table = ON")
     con.executescript(
         "BEGIN; ALTER TABLE clientes RENAME TO clientes_v1;"
         + _sql_tabela_clientes()
@@ -91,12 +93,37 @@ def _migrar(con: sqlite3.Connection) -> None:
                                          usuario_api, filial, criado_por, criado_em FROM clientes_v1;
              DROP TABLE clientes_v1; COMMIT;"""
     )
+    con.execute("PRAGMA legacy_alter_table = OFF")
+    con.execute("PRAGMA foreign_keys = ON")
+
+
+def _reparar_fk_analises(con: sqlite3.Connection) -> None:
+    """Bancos migrados pela versão anterior ficaram com analises.cliente_id apontando para clientes_v1
+    (tabela que não existe mais), e aí nenhuma análise nova podia ser gravada. Recria a tabela certa."""
+    r = con.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='analises'").fetchone()
+    if not r or "clientes_v1" not in r[0]:
+        return
+    inicio = SCHEMA.index("CREATE TABLE IF NOT EXISTS analises")
+    fim = SCHEMA.index("CREATE TABLE IF NOT EXISTS analise_itens")
+    criar = SCHEMA[inicio:fim].replace("IF NOT EXISTS ", "")
+    colunas = "id, cliente_id, descricao, data_inicio, data_fim, filial, modulos, criado_por, criado_em"
+    con.commit()
+    con.execute("PRAGMA foreign_keys = OFF")
+    con.execute("PRAGMA legacy_alter_table = ON")  # não deixa o SQLite mexer na FK de analise_itens
+    con.executescript(
+        "BEGIN; ALTER TABLE analises RENAME TO analises_quebrada;"
+        + criar
+        + f"INSERT INTO analises ({colunas}) SELECT {colunas} FROM analises_quebrada;"
+        + "DROP TABLE analises_quebrada; COMMIT;"
+    )
+    con.execute("PRAGMA legacy_alter_table = OFF")
     con.execute("PRAGMA foreign_keys = ON")
 
 
 def inicializar(caminho: str | None = None) -> None:
     with conectar(caminho) as con:
         _migrar(con)
+        _reparar_fk_analises(con)
         con.executescript(SCHEMA)
         colunas = {r[1] for r in con.execute("PRAGMA table_info(usuarios)")}
         if "tema" not in colunas:
