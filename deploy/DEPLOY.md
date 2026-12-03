@@ -16,6 +16,9 @@ Use um subdomínio novo, por exemplo `dashboard.seudominio.com.br`.
 No painel do seu DNS, crie um registro **A** apontando esse nome para o **IP público** da VPS.
 Confira com `nslookup dashboard.seudominio.com.br` (pode levar alguns minutos para propagar).
 
+**Usando DuckDNS:** não precisa criar um domínio novo. Qualquer subdomínio de um domínio seu já aponta para o mesmo IP,
+por exemplo `dashboard.protheus-vpsoracle.duckdns.org`. O certbot e o Google aceitam esse endereço normalmente.
+
 Nos passos abaixo, troque `dashboard.SEUDOMINIO.com.br` pelo seu endereço.
 
 ## 2. Criar as credenciais do Google (login)
