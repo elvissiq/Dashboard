@@ -22,6 +22,10 @@ Resposta (200):
 
 @author Totvs Nordeste (Elvis Siqueira)
 @since 28/04/2026
+@history 03/12/2026, Elvis Siqueira, Valida os parâmetros (alias com 3 caracteres, datas dd/mm/aaaa e tabela no SX2) e devolve erro 400/404 com mensagem.
+@history 03/12/2026, Elvis Siqueira, Verifica se a tabela tem os campos de auditoria S_T_A_M_P_/I_N_S_D_T e avisa quando não tem (auditoria: false).
+@history 03/12/2026, Elvis Siqueira, Novo parâmetro 'criar' (S) que cria os campos de auditoria na tabela, em modo exclusivo.
+@history 03/12/2026, Elvis Siqueira, Retorno em JSON com tabela, nome, quantidade, inclusoes, auditoria, campos_criados e mensagem.
 /*/
 
 WSRestFul zStampAPI Description "Controle de Uso - contagem por S_T_A_M_P_" FORMAT APPLICATION_JSON
