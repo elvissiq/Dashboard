@@ -5,7 +5,7 @@ criados/alterados (`S_T_A_M_P_`) em cada tabela por módulo, num período.
 
 ## Funcionalidades
 
-- **Login com Google** (autenticação nativa do Streamlit), com lista de e-mails/domínios autorizados.
+- **Login com Google** (autenticação nativa do Streamlit). No primeiro login a conta do usuário é criada com os dados do Google, e cada usuário vê só os próprios clientes e análises. Opcionalmente dá para restringir por e-mail/domínio.
 - **Clientes por CNPJ:** informe o CNPJ, o nome fantasia é buscado na Receita (BrasilAPI, com CNPJ.ws como reserva)
   e você confirma o cadastro. Aceita também o CNPJ alfanumérico.
 - **Análises por cliente:** cada execução fica salva com período, módulos e quantidades por tabela.

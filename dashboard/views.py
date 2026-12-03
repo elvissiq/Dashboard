@@ -36,12 +36,12 @@ def abrir_cliente(cliente_id: int | None) -> None:
 def tela_inicial(usuario: dict) -> None:
     st.title("🏢 Clientes")
 
-    with st.expander("➕ Cadastrar novo cliente", expanded=not db.listar_clientes()):
+    with st.expander("➕ Cadastrar novo cliente", expanded=not db.listar_clientes(usuario["email"])):
         _form_cadastro(usuario)
 
     busca = st.text_input("Buscar cliente", placeholder="Nome fantasia, razão social ou CNPJ",
                           label_visibility="collapsed")
-    clientes = db.listar_clientes(cnpj_util.limpar(busca) if busca and cnpj_util.limpar(busca).isdigit() else busca)
+    clientes = db.listar_clientes(usuario["email"], cnpj_util.limpar(busca) if busca and cnpj_util.limpar(busca).isdigit() else busca)
 
     if not clientes:
         st.info("Nenhum cliente encontrado. Cadastre o primeiro pelo CNPJ acima.")
@@ -75,7 +75,7 @@ def _form_cadastro(usuario: dict) -> None:
         c = cnpj_util.limpar(cnpj_digitado)
         if not cnpj_util.validar(c):
             st.error("CNPJ inválido. Confira os dígitos.")
-        elif (existente := db.obter_cliente_por_cnpj(c)):
+        elif (existente := db.obter_cliente_por_cnpj(c, usuario["email"])):
             st.warning(f"Este CNPJ já está cadastrado como **{existente['nome_fantasia']}**.")
             st.button("Abrir cliente", on_click=abrir_cliente, args=(existente["id"],))
         else:
@@ -126,7 +126,7 @@ def _form_cadastro(usuario: dict) -> None:
 
 # ===================================================================== cliente
 def tela_cliente(cliente_id: int, usuario: dict) -> None:
-    cliente = db.obter_cliente(cliente_id)
+    cliente = db.obter_cliente(cliente_id, usuario["email"])
     if not cliente:
         st.error("Cliente não encontrado.")
         st.button("← Voltar para clientes", on_click=abrir_cliente, args=(None,))
@@ -142,14 +142,14 @@ def tela_cliente(cliente_id: int, usuario: dict) -> None:
     analises = db.listar_analises(cliente_id)
     aba_hist, aba_evol, aba_nova = st.tabs(["📋 Análises realizadas", "📈 Comparar e evolução", "🚀 Nova análise"])
     with aba_hist:
-        _historico(analises)
+        _historico(analises, usuario)
     with aba_evol:
         _evolucao(analises)
     with aba_nova:
         _nova_analise(cliente, usuario)
 
 
-def _historico(analises: list[dict]) -> None:
+def _historico(analises: list[dict], usuario: dict) -> None:
     if not analises:
         st.info("Nenhuma análise para este cliente ainda. Use a aba **Nova análise**.")
         return
@@ -177,7 +177,7 @@ def _historico(analises: list[dict]) -> None:
     with st.popover("🗑️ Excluir esta análise"):
         st.write("Esta ação não pode ser desfeita.")
         if st.button("Confirmar exclusão", type="primary", key=f"del_{a['id']}"):
-            db.excluir_analise(a["id"])
+            db.excluir_analise(a["id"], usuario["email"])
             st.rerun()
 
 

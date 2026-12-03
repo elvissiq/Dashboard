@@ -36,8 +36,8 @@ if [ ! -f /etc/dashboard.env ]; then
   cp "$APP_DIR/deploy/dashboard.env.example" /etc/dashboard.env
   chmod 640 /etc/dashboard.env
   if [ -t 0 ]; then
-    read -rp "E-mails que podem entrar (separados por vírgula): " EMAILS
-    read -rp "Domínios inteiros liberados (ex.: totvs.com.br, ou Enter para nenhum): " DOMINIOS
+    read -rp "Restringir a estes e-mails (separados por vírgula, ou Enter para liberar qualquer conta Google): " EMAILS
+    read -rp "Restringir a estes domínios (ex.: totvs.com.br, ou Enter para nenhum): " DOMINIOS
     sed -i "s|^ALLOWED_EMAILS=.*|ALLOWED_EMAILS=$EMAILS|; s|^ALLOWED_DOMAINS=.*|ALLOWED_DOMAINS=$DOMINIOS|" /etc/dashboard.env
   else
     NOVO=1

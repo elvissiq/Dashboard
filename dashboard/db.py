@@ -8,9 +8,16 @@ from datetime import date, datetime
 from .config import DB_PATH
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS usuarios (
+    email          TEXT PRIMARY KEY,
+    nome           TEXT,
+    foto           TEXT,
+    criado_em      TEXT NOT NULL,
+    ultimo_acesso  TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS clientes (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
-    cnpj          TEXT NOT NULL UNIQUE,
+    cnpj          TEXT NOT NULL,
     razao_social  TEXT,
     nome_fantasia TEXT NOT NULL,
     municipio     TEXT,
@@ -18,8 +25,9 @@ CREATE TABLE IF NOT EXISTS clientes (
     url_raiz      TEXT,
     usuario_api   TEXT,
     filial        TEXT,
-    criado_por    TEXT NOT NULL,
-    criado_em     TEXT NOT NULL
+    criado_por    TEXT NOT NULL,          -- e-mail do dono do cadastro
+    criado_em     TEXT NOT NULL,
+    UNIQUE (criado_por, cnpj)
 );
 CREATE TABLE IF NOT EXISTS analises (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -61,33 +69,72 @@ def conectar(caminho: str | None = None):
         con.close()
 
 
+def _sql_tabela_clientes() -> str:
+    inicio = SCHEMA.index("CREATE TABLE IF NOT EXISTS clientes")
+    fim = SCHEMA.index("CREATE TABLE IF NOT EXISTS analises")
+    return SCHEMA[inicio:fim].replace("IF NOT EXISTS ", "")
+
+
+def _migrar(con: sqlite3.Connection) -> None:
+    """Versão 1 tinha CNPJ único global. Agora o CNPJ é único por usuário (cada um tem os seus clientes)."""
+    r = con.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='clientes'").fetchone()
+    if not r or "UNIQUE (criado_por, cnpj)" in r[0]:
+        return
+    con.commit()
+    con.execute("PRAGMA foreign_keys = OFF")  # evita apagar as análises ao recriar a tabela
+    con.executescript(
+        "BEGIN; ALTER TABLE clientes RENAME TO clientes_v1;"
+        + _sql_tabela_clientes()
+        + """INSERT INTO clientes SELECT id, cnpj, razao_social, nome_fantasia, municipio, uf, url_raiz,
+                                         usuario_api, filial, criado_por, criado_em FROM clientes_v1;
+             DROP TABLE clientes_v1; COMMIT;"""
+    )
+    con.execute("PRAGMA foreign_keys = ON")
+
+
 def inicializar(caminho: str | None = None) -> None:
     with conectar(caminho) as con:
+        _migrar(con)
         con.executescript(SCHEMA)
 
 
+# ---------------------------------------------------------------- usuários
+def registrar_acesso(email: str, nome: str | None, foto: str | None, caminho: str | None = None) -> bool:
+    """Cria a conta do usuário no primeiro login com os dados do Google. Retorna True se for novo."""
+    agora = _agora()
+    with conectar(caminho) as con:
+        novo = con.execute("SELECT 1 FROM usuarios WHERE email = ?", (email,)).fetchone() is None
+        con.execute(
+            """INSERT INTO usuarios (email, nome, foto, criado_em, ultimo_acesso) VALUES (?, ?, ?, ?, ?)
+               ON CONFLICT(email) DO UPDATE SET nome = excluded.nome, foto = excluded.foto,
+                                                ultimo_acesso = excluded.ultimo_acesso""",
+            (email, nome, foto, agora, agora),
+        )
+        return novo
+
+
 # ---------------------------------------------------------------- clientes
-def listar_clientes(busca: str = "", caminho: str | None = None) -> list[dict]:
+def listar_clientes(dono: str, busca: str = "", caminho: str | None = None) -> list[dict]:
     sql = """
         SELECT c.*, COUNT(a.id) AS total_analises, MAX(a.criado_em) AS ultima_analise
         FROM clientes c LEFT JOIN analises a ON a.cliente_id = c.id
-        WHERE (? = '' OR c.nome_fantasia LIKE ? OR c.razao_social LIKE ? OR c.cnpj LIKE ?)
+        WHERE c.criado_por = ? AND (? = '' OR c.nome_fantasia LIKE ? OR c.razao_social LIKE ? OR c.cnpj LIKE ?)
         GROUP BY c.id ORDER BY c.nome_fantasia COLLATE NOCASE
     """
     termo = f"%{busca.strip()}%"
     with conectar(caminho) as con:
-        return [dict(r) for r in con.execute(sql, (busca.strip(), termo, termo, termo))]
+        return [dict(r) for r in con.execute(sql, (dono, busca.strip(), termo, termo, termo))]
 
 
-def obter_cliente(cliente_id: int, caminho: str | None = None) -> dict | None:
+def obter_cliente(cliente_id: int, dono: str, caminho: str | None = None) -> dict | None:
     with conectar(caminho) as con:
-        r = con.execute("SELECT * FROM clientes WHERE id = ?", (cliente_id,)).fetchone()
+        r = con.execute("SELECT * FROM clientes WHERE id = ? AND criado_por = ?", (cliente_id, dono)).fetchone()
         return dict(r) if r else None
 
 
-def obter_cliente_por_cnpj(cnpj: str, caminho: str | None = None) -> dict | None:
+def obter_cliente_por_cnpj(cnpj: str, dono: str, caminho: str | None = None) -> dict | None:
     with conectar(caminho) as con:
-        r = con.execute("SELECT * FROM clientes WHERE cnpj = ?", (cnpj,)).fetchone()
+        r = con.execute("SELECT * FROM clientes WHERE cnpj = ? AND criado_por = ?", (cnpj, dono)).fetchone()
         return dict(r) if r else None
 
 
@@ -110,9 +157,9 @@ def atualizar_conexao(cliente_id: int, url_raiz: str, usuario_api: str, filial: 
                     (url_raiz, usuario_api, filial, cliente_id))
 
 
-def excluir_cliente(cliente_id: int, caminho: str | None = None) -> None:
+def excluir_cliente(cliente_id: int, dono: str, caminho: str | None = None) -> None:
     with conectar(caminho) as con:
-        con.execute("DELETE FROM clientes WHERE id = ?", (cliente_id,))
+        con.execute("DELETE FROM clientes WHERE id = ? AND criado_por = ?", (cliente_id, dono))
 
 
 # ---------------------------------------------------------------- análises
@@ -160,6 +207,7 @@ def itens_das_analises(analise_ids: list[int], caminho: str | None = None) -> li
         return [dict(r) for r in con.execute(sql, list(analise_ids))]
 
 
-def excluir_analise(analise_id: int, caminho: str | None = None) -> None:
+def excluir_analise(analise_id: int, dono: str, caminho: str | None = None) -> None:
     with conectar(caminho) as con:
-        con.execute("DELETE FROM analises WHERE id = ?", (analise_id,))
+        con.execute("""DELETE FROM analises WHERE id = ?
+                       AND cliente_id IN (SELECT id FROM clientes WHERE criado_por = ?)""", (analise_id, dono))
