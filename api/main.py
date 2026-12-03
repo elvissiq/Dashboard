@@ -1,9 +1,10 @@
 """API do Dashboard Controle de Uso (FastAPI) + entrega da interface Angular."""
+import logging
 from datetime import date
 
 from authlib.integrations.starlette_client import OAuth, OAuthError
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 from starlette.middleware.sessions import SessionMiddleware
 
@@ -39,6 +40,14 @@ if settings.GOOGLE.get("client_id"):
     )
 
 db.inicializar()
+log = logging.getLogger("dashboard")
+
+
+@app.exception_handler(Exception)
+async def erro_inesperado(request: Request, exc: Exception):
+    """Erro não tratado: registra o traceback no journal e devolve a mensagem para a tela."""
+    log.exception("Erro em %s %s", request.method, request.url.path)
+    return JSONResponse(status_code=500, content={"detail": f"Erro interno: {type(exc).__name__}: {exc}"})
 
 
 # ------------------------------------------------------------------ autenticação
