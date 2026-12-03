@@ -25,6 +25,7 @@ Resposta (200):
 @history 03/12/2026, Elvis Siqueira, Valida os parâmetros (alias com 3 caracteres, datas dd/mm/aaaa e tabela no SX2) e devolve erro 400/404 com mensagem.
 @history 03/12/2026, Elvis Siqueira, Verifica se a tabela tem os campos de auditoria S_T_A_M_P_/I_N_S_D_T e avisa quando não tem (auditoria: false).
 @history 03/12/2026, Elvis Siqueira, Novo parâmetro 'criar' (S) que cria os campos de auditoria na tabela, em modo exclusivo.
+@history 03/12/2026, Elvis Siqueira, Verifica os campos de auditoria direto no banco (TCStruct), pois o FieldPos não os enxerga; 'criar' vazio não cria mais os campos.
 @history 03/12/2026, Elvis Siqueira, Retorno em JSON com tabela, nome, quantidade, inclusoes, auditoria, campos_criados e mensagem.
 /*/
 
@@ -45,7 +46,8 @@ Local oJson    := JsonObject():New()
 Local cTab     := Upper(AllTrim(IIf(Empty(::table), "", ::table)))
 Local dIni     := zDataBR(::data_inicio)
 Local dFim     := zDataBR(::data_fim)
-Local lCriar   := Upper(AllTrim(IIf(Empty(::criar), "", ::criar))) $ "S|SIM|1|TRUE"
+Local cCriar   := Upper(AllTrim(IIf(Empty(::criar), "", ::criar)))
+Local lCriar   := !Empty(cCriar) .And. cCriar $ "S|SIM|1|TRUE"
 Local lStamp   := .F.
 Local lInsDt   := .F.
 Local lCriados := .F.
@@ -80,16 +82,17 @@ Local cMsgErro := ""
 
   // 2. A tabela tem os campos de auditoria?
   DbSelectArea(cTab)
-  lStamp := (cTab)->(FieldPos("S_T_A_M_P_")) > 0
-  lInsDt := (cTab)->(FieldPos("I_N_S_D_T")) > 0
+  // O DBAccess esconde S_T_A_M_P_/I_N_S_D_T do FieldPos: verifica direto no banco
+  lStamp := zTemCampo(cTab, "S_T_A_M_P_")
+  lInsDt := zTemCampo(cTab, "I_N_S_D_T")
 
   // 3. Se não tem e foi pedido, tenta criar
   If !lStamp .And. lCriar
     lCriados := zCriaCampos(cTab, @cMsgErro)
     If lCriados
       DbSelectArea(cTab)
-      lStamp := (cTab)->(FieldPos("S_T_A_M_P_")) > 0
-      lInsDt := (cTab)->(FieldPos("I_N_S_D_T")) > 0
+      lStamp := zTemCampo(cTab, "S_T_A_M_P_")
+      lInsDt := zTemCampo(cTab, "I_N_S_D_T")
     EndIf
     oJson["campos_criados"] := lCriados .And. lStamp
   EndIf
@@ -145,6 +148,22 @@ Local nTotal  := 0
   (cAlias)->(DbCloseArea())
 
 Return nTotal
+
+/*/{Protheus.doc} zTemCampo
+Verifica no banco se a tabela física tem a coluna. O FieldPos não serve aqui, porque o
+DBAccess esconde S_T_A_M_P_ e I_N_S_D_T da estrutura da tabela aberta.
+/*/
+Static Function zTemCampo(cTab, cCampo)
+Local cTabSQL := RetSQLName(cTab)
+Local aStru   := TCStruct(cTabSQL)
+Local lTem    := AScan(aStru, {|x| AllTrim(Upper(x[1])) == cCampo}) > 0
+
+  // Reserva: se o TCStruct não listar a coluna, tenta selecioná-la (falha se não existir)
+  If !lTem
+    lTem := TCSqlExec("SELECT " + cCampo + " FROM " + cTabSQL + " WHERE 1 = 0") >= 0
+  EndIf
+
+Return lTem
 
 /*/{Protheus.doc} zCriaCampos
 Cria S_T_A_M_P_ e I_N_S_D_T na tabela física.
