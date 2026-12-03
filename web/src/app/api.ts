@@ -23,6 +23,7 @@ export interface Cliente {
   usuario_api?: string;
   filial?: string;
   empresa?: string;
+  senha_salva?: boolean;
   total_analises?: number;
   ultima_analise?: string | null;
   criado_em?: string;

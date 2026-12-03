@@ -57,6 +57,11 @@ def test_fluxo_completo(cliente_api, monkeypatch):
     t = c.post(f"/api/clientes/{cid}/conexao/testar", json={"url_raiz": "http://x/rest", "usuario": "a",
                                                            "senha": "b", "empresa": "01", "filial": "0101"}).json()
     assert t["ok"] and c.get(f"/api/clientes/{cid}").json()["empresa"] == "01"
+    cli = c.get(f"/api/clientes/{cid}").json()
+    assert cli["senha_salva"] is True and "senha_cripto" not in cli
+    # sem senha no pedido, usa a salva
+    sem = {k: v for k, v in corpo.items() if k != "senha"}
+    assert c.post(f"/api/clientes/{cid}/analises", json=sem).status_code == 200
 
     assert c.put("/api/me/tema", json={"tema": "Escuro"}).json()["tema"] == "Escuro"
     assert c.get("/api/me").json()["tema"] == "Escuro"

@@ -133,8 +133,8 @@
     <po-tab p-label="Conexão" [p-active]="aba() === 'conexao'" (p-click)="irPara('conexao')">
       <form class="form" (ngSubmit)="testarConexao()">
         <p class="explica">
-          Dados de acesso ao REST do Protheus deste cliente. A URL, a empresa, a filial e o usuário ficam salvos. A senha
-          não é guardada no servidor: fica só nesta tela enquanto ela estiver aberta.
+          Dados de acesso ao REST do Protheus deste cliente. Tudo fica salvo para as próximas análises, e a senha é
+          guardada criptografada.
         </p>
         <div class="grade-form">
           <po-input
@@ -154,7 +154,14 @@
             [(ngModel)]="form.empresa"
           />
           <po-input name="usuario" p-label="Usuário" p-required [(ngModel)]="form.usuario" />
-          <po-password name="senha" p-label="Senha" p-required p-no-autocomplete [(ngModel)]="form.senha" />
+          <po-password
+            name="senha"
+            p-label="Senha"
+            [p-placeholder]="senhaSalva() ? '•••••••• (salva)' : ''"
+            [p-help]="senhaSalva() ? 'Deixe em branco para manter a senha salva.' : ''"
+            p-no-autocomplete
+            [(ngModel)]="form.senha"
+          />
           <po-input
             name="filial"
             p-label="Filial"
@@ -302,8 +309,8 @@
           <div class="alerta">
             <i class="an an-buildings"></i>
             <div>
-              <strong>O Protheus recusou a empresa/filial.</strong> Preencha os campos Empresa e Filial com um grupo e
-              uma filial a que esse usuário tem acesso, e rode de novo.
+              <strong>O Protheus recusou o acesso.</strong> Confira na aba Conexão o usuário e a senha, e se esse usuário
+              tem acesso à Empresa e à Filial informadas.
             </div>
           </div>
         }

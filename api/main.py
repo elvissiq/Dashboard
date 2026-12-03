@@ -14,6 +14,7 @@ from dashboard.config import MAPA_MODULOS, email_autorizado
 from dashboard.protheus import EndpointNaoEncontrado, ProtheusErro, consultar_tabela
 
 from . import settings
+from .cripto import abrir, fechar
 
 app = FastAPI(title="Dashboard Controle de Uso", docs_url=None, redoc_url=None)
 app.add_middleware(
@@ -179,32 +180,33 @@ def excluir_analise(cliente_id: int, analise_id: int, u: dict = Depends(usuario_
 class Conexao(BaseModel):
     url_raiz: str = Field(min_length=4)
     usuario: str = Field(min_length=1)
-    senha: str = Field(min_length=1)
+    senha: str = ""  # vazio = usa a senha já salva
     filial: str = ""
     empresa: str = ""
 
 
 @app.post("/api/clientes/{cliente_id}/conexao/testar")
 def testar_conexao(cliente_id: int, dados: Conexao, u: dict = Depends(usuario_atual)):
-    """Salva a conexão (sem a senha) e faz uma consulta de teste na SA1."""
-    _cliente_ou_404(cliente_id, u)
-    db.atualizar_conexao(cliente_id, dados.url_raiz.strip(), dados.usuario.strip(), dados.filial.strip(),
-                         dados.empresa.strip())
+    """Salva a conexão (senha criptografada) e faz uma consulta de teste na SA1."""
+    senha = _salvar_conexao(cliente_id, dados, u, salvar_senha=False)
     hoje = date.today()
     try:
-        r = consultar_tabela(dados.url_raiz, dados.usuario, dados.senha, dados.filial, "SA1", hoje, hoje,
+        r = consultar_tabela(dados.url_raiz, dados.usuario, senha, dados.filial, "SA1", hoje, hoje,
                              False, dados.empresa.strip())
     except ProtheusErro as e:
         return {"ok": False, "mensagem": str(e)}
     except Exception as e:
         return {"ok": False, "mensagem": f"Não foi possível conectar ao Protheus: {e}"}
+    if dados.senha:  # só guarda a senha nova depois que ela funcionou
+        db.atualizar_conexao(cliente_id, dados.url_raiz.strip(), dados.usuario.strip(), dados.filial.strip(),
+                             dados.empresa.strip(), fechar(dados.senha))
     return {"ok": True, "mensagem": f"Conectado. A zStampAPI respondeu ({r['nome']})."}
 
 
 class NovaAnalise(BaseModel):
     url_raiz: str = Field(min_length=4)
     usuario: str = Field(min_length=1)
-    senha: str = Field(min_length=1)
+    senha: str = ""  # vazio = usa a senha já salva
     filial: str = ""
     empresa: str = ""
     data_inicio: date
@@ -223,18 +225,17 @@ def nova_analise(cliente_id: int, dados: NovaAnalise, u: dict = Depends(usuario_
     if invalidos:
         raise HTTPException(400, f"Módulos inválidos: {', '.join(invalidos)}")
 
-    db.atualizar_conexao(cliente_id, dados.url_raiz.strip(), dados.usuario.strip(), dados.filial.strip(),
-                         dados.empresa.strip())
+    senha = _salvar_conexao(cliente_id, dados, u)
     tabelas = sorted({t for m in dados.modulos for t in MAPA_MODULOS[m]})
     resultados, sem_auditoria, criadas, erros = [], [], [], []
     for tabela in tabelas:
         try:
-            r = consultar_tabela(dados.url_raiz, dados.usuario, dados.senha, dados.filial, tabela,
+            r = consultar_tabela(dados.url_raiz, dados.usuario, senha, dados.filial, tabela,
                                  dados.data_inicio, dados.data_fim, dados.criar_campos, dados.empresa.strip())
         except EndpointNaoEncontrado as e:
             raise HTTPException(502, str(e))
         except ProtheusErro as e:
-            if "Acesso negado" in str(e):
+            if str(e).startswith("Acesso negado:"):
                 raise HTTPException(502, str(e))
             erros.append({"tabela": tabela, "mensagem": str(e)})
             continue
@@ -290,7 +291,20 @@ def _cliente_ou_404(cliente_id: int, u: dict) -> dict:
 
 
 def _cliente_json(c: dict) -> dict:
-    return {**c, "cnpj_formatado": cnpj_util.formatar(c["cnpj"])}
+    c = dict(c)
+    senha_salva = bool(c.pop("senha_cripto", None))
+    return {**c, "cnpj_formatado": cnpj_util.formatar(c["cnpj"]), "senha_salva": senha_salva}
+
+
+def _salvar_conexao(cliente_id: int, dados, u: dict, salvar_senha: bool = True) -> str:
+    """Grava a conexão e devolve a senha a usar: a digitada agora ou a que estava salva."""
+    c = _cliente_ou_404(cliente_id, u)
+    senha = dados.senha or abrir(c.get("senha_cripto"))
+    if not senha:
+        raise HTTPException(400, "Informe a senha do Protheus na aba Conexão.")
+    db.atualizar_conexao(cliente_id, dados.url_raiz.strip(), dados.usuario.strip(), dados.filial.strip(),
+                         dados.empresa.strip(), fechar(dados.senha) if dados.senha and salvar_senha else None)
+    return senha
 
 
 # ------------------------------------------------------------------ interface Angular

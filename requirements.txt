@@ -5,3 +5,4 @@ httpx==0.29.0
 itsdangerous==2.2.0
 pandas==3.0.5
 requests==2.34.2
+cryptography==50.0.1

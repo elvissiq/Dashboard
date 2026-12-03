@@ -169,6 +169,7 @@ export class ClienteDetalhe implements OnInit {
   };
   readonly executando = signal(false);
   readonly testando = signal(false);
+  readonly senhaSalva = signal(false);
   readonly testeConexao = signal<{ ok: boolean; mensagem: string } | null>(null);
   readonly resultado = signal<ResultadoAnalise | null>(null);
   readonly erroAnalise = signal('');
@@ -228,6 +229,7 @@ export class ClienteDetalhe implements OnInit {
         this.form.usuario = c.usuario_api ?? '';
         this.form.filial = c.filial ?? '';
         this.form.empresa = c.empresa ?? '';
+        this.senhaSalva.set(!!c.senha_salva);
       },
       error: (e) => {
         this.aviso.error(mensagemErro(e));
@@ -316,7 +318,7 @@ export class ClienteDetalhe implements OnInit {
   }
 
   conexaoPronta() {
-    return !!(this.form.url_raiz && this.form.usuario && this.form.senha);
+    return !!(this.form.url_raiz && this.form.usuario && (this.form.senha || this.senhaSalva()));
   }
 
   testarConexao() {
@@ -339,6 +341,10 @@ export class ClienteDetalhe implements OnInit {
         next: (r) => {
           this.testando.set(false);
           this.testeConexao.set(r);
+          if (r.ok && f.senha) {
+            this.senhaSalva.set(true);
+            f.senha = '';
+          }
         },
         error: (e) => {
           this.testando.set(false);

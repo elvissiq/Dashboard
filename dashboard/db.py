@@ -103,6 +103,8 @@ def inicializar(caminho: str | None = None) -> None:
             con.execute("ALTER TABLE usuarios ADD COLUMN tema TEXT NOT NULL DEFAULT 'Sistema'")
         if "empresa" not in {r[1] for r in con.execute("PRAGMA table_info(clientes)")}:
             con.execute("ALTER TABLE clientes ADD COLUMN empresa TEXT")
+        if "senha_cripto" not in {r[1] for r in con.execute("PRAGMA table_info(clientes)")}:
+            con.execute("ALTER TABLE clientes ADD COLUMN senha_cripto TEXT")
         if "inclusoes" not in {r[1] for r in con.execute("PRAGMA table_info(analise_itens)")}:
             con.execute("ALTER TABLE analise_itens ADD COLUMN inclusoes INTEGER")
 
@@ -170,11 +172,13 @@ def criar_cliente(cnpj: str, nome_fantasia: str, razao_social: str, criado_por: 
 
 
 def atualizar_conexao(cliente_id: int, url_raiz: str, usuario_api: str, filial: str,
-                      empresa: str = "", caminho: str | None = None) -> None:
-    """Guarda URL, usuário, empresa e filial para preencher a próxima análise. A senha nunca é salva."""
+                      empresa: str = "", senha_cripto: str | None = None, caminho: str | None = None) -> None:
+    """Guarda a conexão do cliente. A senha chega já criptografada; None mantém a que estava salva."""
     with conectar(caminho) as con:
         con.execute("UPDATE clientes SET url_raiz = ?, usuario_api = ?, filial = ?, empresa = ? WHERE id = ?",
                     (url_raiz, usuario_api, filial, empresa, cliente_id))
+        if senha_cripto is not None:
+            con.execute("UPDATE clientes SET senha_cripto = ? WHERE id = ?", (senha_cripto, cliente_id))
 
 
 def excluir_cliente(cliente_id: int, dono: str, caminho: str | None = None) -> None:

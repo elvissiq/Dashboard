@@ -32,7 +32,7 @@ def consultar_tabela(url_raiz: str, usuario: str, senha: str, filial: str, tabel
     headers = {"tenantId": f"{empresa},{filial or ''}"} if empresa else {}
     r = requests.get(url, params=params, headers=headers, auth=(usuario, senha), timeout=30)
     if r.status_code == 401:
-        raise ProtheusErro("Acesso negado: verifique usuário e senha do Protheus.")
+        raise ProtheusErro("Acesso negado: usuário ou senha do Protheus inválidos. Confira na aba Conexão.")
     falha = _mensagem_fault(r)
     if r.status_code == 404 and not falha:
         raise EndpointNaoEncontrado(
@@ -42,8 +42,8 @@ def consultar_tabela(url_raiz: str, usuario: str, senha: str, filial: str, tabel
         )
     if r.status_code == 403 and "empresa" in (falha or "").lower():
         raise ProtheusErro(
-            f"Erro HTTP 403 na tabela {tabela}: {falha} Informe a Empresa (grupo, ex.: 01) e a Filial "
-            "a que o usuário tem acesso no Protheus."
+            f"Acesso negado na tabela {tabela}: {falha} Confira o usuário e a senha e se esse usuário tem "
+            "acesso à Empresa e à Filial informadas na aba Conexão."
         )
     if r.status_code != 200:
         detalhe = f": {falha}" if falha else "."
