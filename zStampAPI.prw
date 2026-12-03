@@ -147,7 +147,7 @@ Local nTotal  := 0
 Return nTotal
 
 /*/{Protheus.doc} zCriaCampos
-Cria S_T_A_M_P_ e I_N_S_D_T na tabela física (mesma técnica do u_zStamp).
+Cria S_T_A_M_P_ e I_N_S_D_T na tabela física.
 Precisa abrir a tabela em modo exclusivo: falha se alguém estiver usando a tabela.
 /*/
 Static Function zCriaCampos(cTab, cMsgErro)

@@ -30,12 +30,8 @@ O Dashboard conversa com o Protheus por uma API própria, a **`zStampAPI`**. Ela
 antes da primeira análise é preciso **aplicar o patch [`zStamp.ptm`](zStamp.ptm) no repositório (RPO) do cliente**.
 Sem ele, a análise para com o aviso de que a API não foi encontrada (HTTP 404).
 
-O patch deve conter os dois fontes deste repositório:
-
-| Fonte | O que faz |
-|---|---|
-| [`zStampAPI.prw`](zStampAPI.prw) | API REST `GET /api/retail/v1/zStampAPI` que conta os registros de uma tabela no período |
-| [`zStamp.prw`](zStamp.prw) | Rotina `U_ZSTAMP`, que cria os campos de auditoria nas tabelas usadas pelo Dashboard |
+O patch contém o fonte [`zStampAPI.prw`](zStampAPI.prw), a API REST `GET /api/retail/v1/zStampAPI`. Ela conta os
+registros de uma tabela no período e, quando pedido, cria os campos de auditoria que faltam.
 
 ### Passo a passo
 
@@ -55,15 +51,13 @@ O patch deve conter os dois fontes deste repositório:
 ### Tabelas sem os campos de auditoria
 
 A contagem depende dos campos `S_T_A_M_P_` e `I_N_S_D_T`. Quando uma tabela não tem esses campos, ela fica fora da
-contagem e o Dashboard avisa quais são. Há duas formas de criá-los:
+contagem e o Dashboard avisa quais são. Para criá-los, marque **"Criar os campos de auditoria nas tabelas que não
+têm"** na *Nova análise* e rode de novo: a `zStampAPI` cria os campos na hora, só nas tabelas dos módulos escolhidos.
 
-- marcar **"Criar os campos de auditoria nas tabelas que não têm"** na *Nova análise* (a `zStampAPI` cria na hora); ou
-- executar **`U_ZSTAMP`** no Protheus do cliente (pelo Fórmulas ou pelo menu).
-
-As duas precisam abrir a tabela em **modo exclusivo**, então rode fora do horário de uso. Os campos só registram
+A criação precisa abrir a tabela em **modo exclusivo**, então rode fora do horário de uso. Os campos só registram
 inclusões e alterações feitas **depois** de criados: o histórico anterior não é recuperado.
 
-> **Ao alterar os fontes:** depois de mudar `zStampAPI.prw` ou `zStamp.prw`, compile e gere um novo `zStamp.ptm`
+> **Ao alterar os fontes:** depois de mudar o `zStampAPI.prw`, compile e gere um novo `zStamp.ptm`
 > para que o patch distribuído esteja igual ao código do repositório.
 
 ## Funcionalidades (resumo técnico)
@@ -84,6 +78,6 @@ inclusões e alterações feitas **depois** de criados: o histórico anterior n�
 | `api/` | API FastAPI: login Google, clientes, análises, comparação; também entrega as telas |
 | `web/` | Telas em Angular + PO UI (`web/dist` já vem compilado) |
 | `dashboard/` | Banco SQLite, consulta de CNPJ e cliente da API do Protheus |
-| `zStamp.prw`, `zStampAPI.prw` | Fontes ADVPL (criação dos campos de stamp e a API REST) |
+| `zStampAPI.prw`, `zStamp.ptm` | Fonte ADVPL da API REST e o patch para aplicar no RPO do cliente |
 | `deploy/` | Instalação na VPS (systemd + Nginx) e guia [`deploy/DEPLOY.md`](deploy/DEPLOY.md) |
 | `tests/` | Testes (`pytest`) |
