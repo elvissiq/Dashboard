@@ -32,9 +32,28 @@ export UV_PYTHON_INSTALL_DIR=/opt/uv-python
 /usr/local/bin/uv pip install --python "$APP_DIR/.venv/bin/python" -r "$APP_DIR/requirements.txt"
 
 # 4. Arquivos de configuração (só cria se ainda não existirem)
-[ -f /etc/dashboard.env ] || { cp "$APP_DIR/deploy/dashboard.env.example" /etc/dashboard.env; chmod 640 /etc/dashboard.env; NOVO=1; }
-[ -f "$APP_DIR/.streamlit/secrets.toml" ] || { cp "$APP_DIR/deploy/secrets.toml.example" "$APP_DIR/.streamlit/secrets.toml"; NOVO=1; }
-chmod 600 "$APP_DIR/.streamlit/secrets.toml"
+if [ ! -f /etc/dashboard.env ]; then
+  cp "$APP_DIR/deploy/dashboard.env.example" /etc/dashboard.env
+  chmod 640 /etc/dashboard.env
+  if [ -t 0 ]; then
+    read -rp "E-mails que podem entrar (separados por vírgula): " EMAILS
+    read -rp "Domínios inteiros liberados (ex.: totvs.com.br, ou Enter para nenhum): " DOMINIOS
+    sed -i "s|^ALLOWED_EMAILS=.*|ALLOWED_EMAILS=$EMAILS|; s|^ALLOWED_DOMAINS=.*|ALLOWED_DOMAINS=$DOMINIOS|" /etc/dashboard.env
+  else
+    NOVO=1
+  fi
+fi
+SECRETS="$APP_DIR/.streamlit/secrets.toml"
+if [ ! -f "$SECRETS" ]; then
+  cp "$APP_DIR/deploy/secrets.toml.example" "$SECRETS"
+  sed -i "s|TROQUE-POR-UM-VALOR-ALEATORIO-LONGO|$(openssl rand -hex 32)|" "$SECRETS"
+fi
+if grep -q COLE_AQUI_A_CHAVE_SECRETA "$SECRETS" && [ -t 0 ]; then
+  read -rsp "Cole a chave secreta do cliente OAuth do Google (GOCSPX-...): " CS; echo
+  [ -n "$CS" ] && sed -i "s|COLE_AQUI_A_CHAVE_SECRETA|$CS|" "$SECRETS"
+fi
+grep -q COLE_AQUI_A_CHAVE_SECRETA "$SECRETS" && NOVO=1
+chmod 600 "$SECRETS"
 chown -R dashboard:dashboard "$APP_DIR"
 
 # 5. Serviço
@@ -44,10 +63,11 @@ systemctl enable dashboard >/dev/null
 
 if [ "${NOVO:-0}" = 1 ]; then
   echo
-  echo ">> Primeira instalação. Edite estes arquivos e depois rode: sudo systemctl restart dashboard"
-  echo "   sudo nano /etc/dashboard.env"
-  echo "   sudo nano $APP_DIR/.streamlit/secrets.toml"
+  echo ">> Falta configurar. Edite o(s) arquivo(s) abaixo e depois rode: sudo systemctl restart dashboard"
+  echo "   sudo nano /etc/dashboard.env                      (e-mails/domínios autorizados)"
+  grep -q COLE_AQUI_A_CHAVE_SECRETA "$SECRETS" && echo "   sudo nano $SECRETS   (chave secreta do Google)"
 else
   systemctl restart dashboard
   echo ">> Dashboard atualizado e reiniciado."
 fi
+true

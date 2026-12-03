@@ -19,8 +19,6 @@ Confira com `nslookup dashboard.seudominio.com.br` (pode levar alguns minutos pa
 **Usando DuckDNS:** não precisa criar um domínio novo. Qualquer subdomínio de um domínio seu já aponta para o mesmo IP,
 por exemplo `dashboard.protheus-vpsoracle.duckdns.org`. O certbot e o Google aceitam esse endereço normalmente.
 
-Nos passos abaixo, troque `dashboard.SEUDOMINIO.com.br` pelo seu endereço.
-
 ## 2. Criar as credenciais do Google (login)
 
 1. Acesse <https://console.cloud.google.com/> e crie um projeto (ex.: *Dashboard Controle de Uso*).
@@ -31,8 +29,8 @@ Nos passos abaixo, troque `dashboard.SEUDOMINIO.com.br` pelo seu endereço.
      Como o app só pede nome, e-mail e foto, não é preciso verificação do Google.
 3. Menu **Clientes** (ou **Credenciais → Criar credenciais → ID do cliente OAuth**):
    - Tipo: **Aplicativo da Web**.
-   - **Origens JavaScript autorizadas:** `https://dashboard.SEUDOMINIO.com.br`
-   - **URIs de redirecionamento autorizados:** `https://dashboard.SEUDOMINIO.com.br/oauth2callback`
+   - **Origens JavaScript autorizadas:** `https://dashboard.protheus-vpsoracle.duckdns.org`
+   - **URIs de redirecionamento autorizados:** `https://dashboard.protheus-vpsoracle.duckdns.org/oauth2callback`
    - Salve e copie o **ID do cliente** e a **Chave secreta do cliente**.
 
 ## 3. Liberar portas na Oracle Cloud
@@ -77,26 +75,24 @@ O script cria o usuário de sistema `dashboard`, baixa o código em `/opt/dashbo
 
 ## 6. Configurar os segredos
 
-```bash
-sudo nano /opt/dashboard/.streamlit/secrets.toml
-```
+Na primeira instalação o script pergunta:
 
-- `redirect_uri`: `https://dashboard.SEUDOMINIO.com.br/oauth2callback` (igual ao do Google)
-- `cookie_secret`: gere com `python3 -c "import secrets; print(secrets.token_hex(32))"`
-- `client_id` e `client_secret`: os do passo 2
+- **E-mails que podem entrar** (separados por vírgula) e **domínios liberados** (ex.: `totvs.com.br`).
+  Preencha pelo menos um: se os dois ficarem vazios, **qualquer conta Google entra**.
+- **Chave secreta do cliente OAuth** (`GOCSPX-...`) do passo 2.
 
-```bash
-sudo nano /etc/dashboard.env
-```
-
-- `ALLOWED_EMAILS`: e-mails que podem entrar, separados por vírgula.
-- `ALLOWED_DOMAINS`: domínios inteiros liberados (ex.: `totvs.com.br`).
-- Deixe pelo menos um preenchido. Se os dois ficarem vazios, **qualquer conta Google entra**.
-
-Inicie e confira:
+O `client_id` e o endereço de retorno já vêm preenchidos, e o `cookie_secret` é gerado automaticamente.
+Para mudar algo depois:
 
 ```bash
+sudo nano /etc/dashboard.env                          # e-mails e domínios autorizados
+sudo nano /opt/dashboard/.streamlit/secrets.toml      # credenciais do Google
 sudo systemctl restart dashboard
+```
+
+Confira se está no ar:
+
+```bash
 sudo systemctl status dashboard --no-pager
 curl -sI http://127.0.0.1:8501 | head -1     # deve responder HTTP/1.1 200
 ```
@@ -107,7 +103,6 @@ curl -sI http://127.0.0.1:8501 | head -1     # deve responder HTTP/1.1 200
 # Ubuntu/Debian
 sudo cp /opt/dashboard/deploy/nginx-dashboard.conf /etc/nginx/sites-available/dashboard
 sudo ln -s /etc/nginx/sites-available/dashboard /etc/nginx/sites-enabled/dashboard
-sudo nano /etc/nginx/sites-available/dashboard      # troque o server_name
 
 # Oracle Linux
 # sudo cp /opt/dashboard/deploy/nginx-dashboard.conf /etc/nginx/conf.d/dashboard.conf
@@ -121,13 +116,13 @@ sudo nginx -t && sudo systemctl reload nginx
 Gere o certificado (o mesmo `certbot` que você já usa nos outros sites):
 
 ```bash
-sudo certbot --nginx -d dashboard.SEUDOMINIO.com.br
+sudo certbot --nginx -d dashboard.protheus-vpsoracle.duckdns.org
 ```
 
 O certbot adiciona o `listen 443 ssl` e o redirecionamento de HTTP para HTTPS automaticamente.
 Se você usa outro método de certificado, adicione o bloco `listen 443 ssl` com seus certificados mantendo os mesmos `location`.
 
-Abra `https://dashboard.SEUDOMINIO.com.br` e entre com sua conta Google. 🎉
+Abra `https://dashboard.protheus-vpsoracle.duckdns.org` e entre com sua conta Google. 🎉
 
 ## 8. Atualizar no futuro
 
