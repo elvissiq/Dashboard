@@ -3,7 +3,7 @@ import os
 
 # Módulos do Protheus e as tabelas consultadas em cada um
 MAPA_MODULOS = {
-    "Compras": ["SA2", "SA5", "SY1", "SAH", "SC1"],
+    "Compras": ["SA2", "SA5", "SY1", "SAH", "SC1", "SC7", "SC8", "SF1"],
     "Estoque": ["SB1", "SBM", "NNR", "SB5", "SAH", "SBF"],
     "Faturamento": ["SA1", "SF4", "SE4", "SA3"],
     "Financeiro": ["SA6", "SED", "SEB", "SEC", "SEE"],

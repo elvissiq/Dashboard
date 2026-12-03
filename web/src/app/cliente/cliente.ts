@@ -24,6 +24,24 @@ import { Analise, Api, Cliente, Comparacao, ItemAnalise, NovaAnalise, ResultadoA
 const hoje = () => new Date().toISOString().slice(0, 10);
 const inicioDoMes = () => hoje().slice(0, 8) + '01';
 type Aba = 'analises' | 'comparar' | 'conexao';
+type ItemGrafico = { tabela: string; nome: string; quantidade: number; inclusoes: number | null };
+const porTabela = <T extends ItemGrafico>(itens: T[]) => [...itens].sort((a, b) => b.quantidade - a.quantidade).slice(0, 15);
+const serieTabelas = (itens: ItemGrafico[]): PoChartSerie[] => {
+  const top = porTabela(itens);
+  const series: PoChartSerie[] = [{ label: 'Registros', data: top.map((i) => i.quantidade), color: '#0c9abe' }];
+  if (top.some((i) => i.inclusoes)) {
+    series.push({ label: 'Inclusões no período', data: top.map((i) => i.inclusoes ?? 0), color: '#f2a93b' });
+  }
+  return series;
+};
+const alturaBarras = (n: number) => Math.max(220, Math.min(n, 15) * 38 + 90);
+/** Fatia de registros por tabela (top 6 + "Outras"), para o gráfico de rosca. */
+const serieParticipacao = (itens: ItemGrafico[]): PoChartSerie[] => {
+  const ord = [...itens].filter((i) => i.quantidade > 0).sort((a, b) => b.quantidade - a.quantidade);
+  const top = ord.slice(0, 6).map((i) => ({ label: `${i.tabela} · ${i.nome}`, data: i.quantidade }));
+  const resto = ord.slice(6).reduce((s, i) => s + i.quantidade, 0);
+  return resto ? [...top, { label: 'Outras', data: resto }] : top;
+};
 const br = (iso: string) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '');
 
 @Component({
@@ -55,6 +73,33 @@ export class ClienteDetalhe implements OnInit {
   ];
 
   readonly ultima = computed(() => this.analises()[0] ?? null);
+
+  // ---------------------------------------------------------------- gráficos
+  readonly tipoBarra = PoChartType.Bar;
+  readonly tipoDonut = PoChartType.Donut;
+  /** Itens da análise mais recente, usados nos gráficos por tabela. */
+  readonly itensUltima = signal<ItemAnalise[]>([]);
+  /** Total de registros por análise, em ordem cronológica (até 12). */
+  readonly historicoCategorias = computed(() =>
+    [...this.analises()].slice(0, 12).reverse().map((a) => `#${a.id} · ${br(a.criado_em).slice(0, 5)}`),
+  );
+  readonly historicoSerie = computed<PoChartSerie[]>(() => [
+    {
+      label: 'Registros',
+      data: [...this.analises()].slice(0, 12).reverse().map((a) => a.total_registros),
+      color: '#0c9abe',
+    },
+  ]);
+  readonly tabelasUltimaCategorias = computed(() => porTabela(this.itensUltima()).map((i) => i.tabela));
+  readonly tabelasUltimaSerie = computed<PoChartSerie[]>(() => serieTabelas(this.itensUltima()));
+  readonly participacaoUltimaSerie = computed<PoChartSerie[]>(() => serieParticipacao(this.itensUltima()));
+  readonly alturaUltima = computed(() => alturaBarras(this.itensUltima().length));
+  readonly tabelasAbertasCategorias = computed(() => porTabela(this.itensAbertos()).map((i) => i.tabela));
+  readonly tabelasAbertasSerie = computed<PoChartSerie[]>(() => serieTabelas(this.itensAbertos()));
+  readonly alturaAbertas = computed(() => alturaBarras(this.itensAbertos().length));
+  readonly tabelasResultadoCategorias = computed(() => porTabela(this.resultado()?.itens ?? []).map((i) => i.tabela));
+  readonly tabelasResultadoSerie = computed<PoChartSerie[]>(() => serieTabelas(this.resultado()?.itens ?? []));
+  readonly alturaResultado = computed(() => alturaBarras(this.resultado()?.itens.length ?? 0));
 
   // ---------------------------------------------------------------- análises realizadas
   readonly colunasAnalises: PoTableColumn[] = [
@@ -123,6 +168,17 @@ export class ClienteDetalhe implements OnInit {
           : `${v.variacao_pct > 0 ? '+' : ''}${v.variacao_pct.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`,
     })),
   );
+  private readonly variacaoOrdenada = computed(() =>
+    [...(this.comparacao()?.variacao ?? [])]
+      .filter((v) => v.variacao)
+      .sort((a, b) => Math.abs(b.variacao ?? 0) - Math.abs(a.variacao ?? 0))
+      .slice(0, 15),
+  );
+  readonly categoriasVariacao = computed(() => this.variacaoOrdenada().map((v) => v.tabela));
+  readonly serieVariacao = computed<PoChartSerie[]>(() => [
+    { label: 'Variação de registros', data: this.variacaoOrdenada().map((v) => v.variacao ?? 0), color: '#0c9abe' },
+  ]);
+  readonly alturaVariacao = computed(() => alturaBarras(this.variacaoOrdenada().length));
   readonly variacaoTotal = computed(() => {
     const c = this.comparacao();
     return c ? c.total_comparada - c.total_base : 0;
@@ -250,6 +306,8 @@ export class ClienteDetalhe implements OnInit {
   carregarAnalises(depois?: () => void) {
     this.api.analises(Number(this.id())).subscribe((l) => {
       this.analises.set(l);
+      this.itensUltima.set([]);
+      if (l.length) this.api.itensAnalise(l[0].cliente_id, l[0].id).subscribe((i) => this.itensUltima.set(i));
       // padrão da comparação: as 6 análises mais recentes
       this.selecionadas = l.slice(0, 6).map((a) => a.id);
       this.base = undefined;

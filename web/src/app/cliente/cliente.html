@@ -35,6 +35,22 @@
   <po-tabs>
     <po-tab p-label="Análises realizadas" [p-active]="aba() === 'analises'" (p-click)="irPara('analises')">
       @if (analises().length) {
+        <div class="graficos">
+          <po-chart
+            p-title="Registros por análise"
+            [p-type]="tipoColuna"
+            [p-series]="historicoSerie()"
+            [p-categories]="historicoCategorias()"
+            [p-height]="320"
+            [p-data-label]="{ fixed: true }"
+          />
+          <po-chart
+            [p-title]="'Participação por tabela na análise #' + (ultima()?.id ?? '')"
+            [p-type]="tipoDonut"
+            [p-series]="participacaoUltimaSerie()"
+            [p-height]="320"
+          />
+        </div>
         <po-table
           [p-columns]="colunasAnalises"
           [p-items]="linhasAnalises()"
@@ -59,6 +75,15 @@
           <h3>É preciso ter duas análises</h3>
           <p>Depois da segunda análise você vê aqui a evolução e a diferença entre elas.</p>
         </div>
+        @if (itensUltima().length) {
+          <po-chart
+            [p-title]="'Registros por tabela na análise #' + (ultima()?.id ?? '')"
+            [p-type]="tipoBarra"
+            [p-series]="tabelasUltimaSerie()"
+            [p-categories]="tabelasUltimaCategorias()"
+            [p-height]="alturaUltima()"
+          />
+        }
       } @else {
         <div class="filtros">
           <po-multiselect
@@ -120,6 +145,16 @@
               [p-height]="320"
             />
           </div>
+
+          @if (categoriasVariacao().length) {
+          <po-chart
+            p-title="Diferença por tabela (comparada menos base)"
+            [p-type]="tipoBarra"
+            [p-series]="serieVariacao()"
+            [p-categories]="categoriasVariacao()"
+            [p-height]="alturaVariacao()"
+          />
+          }
 
           <div class="cab-secao">
             <h3 class="titulo-secao">Diferença por tabela</h3>
@@ -203,6 +238,15 @@
 </po-page-default>
 
 <po-modal #modalItens [p-title]="'Análise #' + (analiseAberta()?.id ?? '')" p-size="lg">
+  @if (itensAbertos().length) {
+    <po-chart
+      p-title="Registros por tabela"
+      [p-type]="tipoBarra"
+      [p-series]="tabelasAbertasSerie()"
+      [p-categories]="tabelasAbertasCategorias()"
+      [p-height]="alturaAbertas()"
+    />
+  }
   <po-table [p-columns]="colunasItens" [p-items]="itensAbertos()" p-striped p-hide-columns-manager [p-loading]="!itensAbertos().length" />
 </po-modal>
 
@@ -271,6 +315,15 @@
           <div class="alerta erro"><i class="an an-x-circle"></i> {{ e.tabela }}: {{ e.mensagem }}</div>
         }
 
+        @if (r.itens.length) {
+          <po-chart
+            p-title="Registros por tabela"
+            [p-type]="tipoBarra"
+            [p-series]="tabelasResultadoSerie()"
+            [p-categories]="tabelasResultadoCategorias()"
+            [p-height]="alturaResultado()"
+          />
+        }
         <po-table [p-columns]="colunasResultado" [p-items]="linhasResultado()" p-striped p-hide-columns-manager [p-height]="320" />
       }
 </po-modal>

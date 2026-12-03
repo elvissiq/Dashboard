@@ -196,3 +196,8 @@
   font-size: 13px;
   color: var(--color-neutral-dark-70);
 }
+
+po-chart {
+  display: block;
+  margin-bottom: 20px;
+}

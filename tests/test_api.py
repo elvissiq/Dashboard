@@ -1,3 +1,4 @@
+from dashboard.config import MAPA_MODULOS
 import importlib
 import os
 
@@ -50,7 +51,8 @@ def test_fluxo_completo(cliente_api, monkeypatch):
     lista = c.get(f"/api/clientes/{cid}/analises").json()
     assert len(lista) == 2 and lista[0]["rotulo"]
     comp = c.get(f"/api/clientes/{cid}/comparacao?ids={r1['analise_id']},{r2['analise_id']}").json()
-    assert comp["total_base"] == 40 and comp["total_comparada"] == 50
+    n = len(MAPA_MODULOS["Compras"])
+    assert comp["total_base"] == 10 * (n - 1) and comp["total_comparada"] == 10 * n
     sah = next(v for v in comp["variacao"] if "SAH" in v["tabela"])
     assert sah["base"] is None and sah["comparada"] == 10
 
