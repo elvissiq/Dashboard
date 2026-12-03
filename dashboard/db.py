@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS usuarios (
     email          TEXT PRIMARY KEY,
     nome           TEXT,
     foto           TEXT,
+    tema           TEXT NOT NULL DEFAULT 'Sistema',     -- Sistema, Claro ou Escuro
     criado_em      TEXT NOT NULL,
     ultimo_acesso  TEXT NOT NULL
 );
@@ -96,6 +97,20 @@ def inicializar(caminho: str | None = None) -> None:
     with conectar(caminho) as con:
         _migrar(con)
         con.executescript(SCHEMA)
+        colunas = {r[1] for r in con.execute("PRAGMA table_info(usuarios)")}
+        if "tema" not in colunas:
+            con.execute("ALTER TABLE usuarios ADD COLUMN tema TEXT NOT NULL DEFAULT 'Sistema'")
+
+
+def obter_tema(email: str, caminho: str | None = None) -> str:
+    with conectar(caminho) as con:
+        r = con.execute("SELECT tema FROM usuarios WHERE email = ?", (email,)).fetchone()
+        return r[0] if r else "Sistema"
+
+
+def salvar_tema(email: str, tema: str, caminho: str | None = None) -> None:
+    with conectar(caminho) as con:
+        con.execute("UPDATE usuarios SET tema = ? WHERE email = ?", (tema, email))
 
 
 # ---------------------------------------------------------------- usuários

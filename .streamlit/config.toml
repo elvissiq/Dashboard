@@ -8,3 +8,28 @@ gatherUsageStats = false
 
 [client]
 toolbarMode = "minimal"
+
+[theme]
+primaryColor = "#0C9ABE"
+baseRadius = "8px"
+showSidebarBorder = true
+
+[theme.light]
+backgroundColor = "#F2F4F7"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#1D2939"
+borderColor = "#DDE2E8"
+
+[theme.light.sidebar]
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F2F4F7"
+
+[theme.dark]
+backgroundColor = "#0F1720"
+secondaryBackgroundColor = "#18222D"
+textColor = "#E4E9EE"
+borderColor = "#2A3746"
+
+[theme.dark.sidebar]
+backgroundColor = "#141D27"
+secondaryBackgroundColor = "#1D2835"
