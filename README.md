@@ -87,7 +87,3 @@ inclusões e alterações feitas **depois** de criados: o histórico anterior n�
 | `zStamp.prw`, `zStampAPI.prw` | Fontes ADVPL (criação dos campos de stamp e a API REST) |
 | `deploy/` | Instalação na VPS (systemd + Nginx) e guia [`deploy/DEPLOY.md`](deploy/DEPLOY.md) |
 | `tests/` | Testes (`pytest`) |
-
-## Hospedar na VPS
-
-Veja o passo a passo em [`deploy/DEPLOY.md`](deploy/DEPLOY.md).
