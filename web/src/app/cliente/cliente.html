@@ -47,10 +47,12 @@
           />
           <po-chart
             (p-series-click)="mostrarValor($event)"
-            [p-title]="'Participação por tabela na análise #' + (ultima()?.id ?? '')"
-            [p-type]="tipoDonut"
-            [p-series]="participacaoUltimaSerie()"
-            [p-height]="380"
+            [p-title]="'Registros por tabela na análise #' + (ultima()?.id ?? '')"
+            [p-type]="tipoBarra"
+            [p-series]="tabelasUltimaSerie()"
+            [p-categories]="tabelasUltimaCategorias()"
+            [p-height]="Math.max(320, alturaUltima())"
+            [p-data-label]="{ fixed: true }"
           />
         </div>
         <po-table
@@ -85,6 +87,7 @@
             [p-series]="tabelasUltimaSerie()"
             [p-categories]="tabelasUltimaCategorias()"
             [p-height]="alturaUltima()"
+            [p-data-label]="{ fixed: true }"
           />
         }
       } @else {
@@ -159,6 +162,7 @@
             [p-series]="serieVariacao()"
             [p-categories]="categoriasVariacao()"
             [p-height]="alturaVariacao()"
+            [p-data-label]="{ fixed: true }"
           />
           }
 
@@ -252,6 +256,7 @@
       [p-series]="tabelasAbertasSerie()"
       [p-categories]="tabelasAbertasCategorias()"
       [p-height]="alturaAbertas()"
+      [p-data-label]="{ fixed: true }"
     />
   }
   <po-table [p-columns]="colunasItens" [p-items]="itensAbertos()" p-striped p-hide-columns-manager [p-loading]="!itensAbertos().length" />
@@ -330,6 +335,7 @@
             [p-series]="tabelasResultadoSerie()"
             [p-categories]="tabelasResultadoCategorias()"
             [p-height]="alturaResultado()"
+            [p-data-label]="{ fixed: true }"
           />
         }
         <po-table [p-columns]="colunasResultado" [p-items]="linhasResultado()" p-striped p-hide-columns-manager [p-height]="320" />

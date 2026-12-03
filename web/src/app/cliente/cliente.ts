@@ -35,20 +35,7 @@ const serieTabelas = (itens: ItemGrafico[]): PoChartSerie[] => {
   }
   return series;
 };
-const alturaBarras = (n: number) => Math.max(220, Math.min(n, 15) * 38 + 90);
-/** Fatia de registros por tabela (top 6 + "Outras"), para o gráfico de rosca. */
-const serieParticipacao = (itens: ItemGrafico[]): PoChartSerie[] => {
-  const ord = [...itens].filter((i) => i.quantidade > 0).sort((a, b) => b.quantidade - a.quantidade);
-  const total = ord.reduce((s, i) => s + i.quantidade, 0);
-  const fatia = (label: string, data: number): PoChartSerie => ({
-    label,
-    data,
-    tooltip: `**${label}**\n${fmt(data)} registros (${((data / (total || 1)) * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%)`,
-  });
-  const top = ord.slice(0, 6).map((i) => fatia(`${i.tabela} - ${i.nome}`, i.quantidade));
-  const resto = ord.slice(6).reduce((s, i) => s + i.quantidade, 0);
-  return resto ? [...top, fatia('Outras', resto)] : top;
-};
+const alturaBarras = (n: number) => Math.max(240, Math.min(n, 15) * 56 + 110);
 const fmt = (n: number) => Number(n ?? 0).toLocaleString('pt-BR');
 const br = (iso: string) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '');
 
@@ -84,7 +71,7 @@ export class ClienteDetalhe implements OnInit {
 
   // ---------------------------------------------------------------- gráficos
   readonly tipoBarra = PoChartType.Bar;
-  readonly tipoDonut = PoChartType.Donut;
+  readonly Math = Math;
   /** Itens da análise mais recente, usados nos gráficos por tabela. */
   readonly itensUltima = signal<ItemAnalise[]>([]);
   /** Total de registros por análise, em ordem cronológica (até 12). */
@@ -100,7 +87,6 @@ export class ClienteDetalhe implements OnInit {
   ]);
   readonly tabelasUltimaCategorias = computed(() => porTabela(this.itensUltima()).map((i) => i.tabela));
   readonly tabelasUltimaSerie = computed<PoChartSerie[]>(() => serieTabelas(this.itensUltima()));
-  readonly participacaoUltimaSerie = computed<PoChartSerie[]>(() => serieParticipacao(this.itensUltima()));
   readonly alturaUltima = computed(() => alturaBarras(this.itensUltima().length));
   readonly tabelasAbertasCategorias = computed(() => porTabela(this.itensAbertos()).map((i) => i.tabela));
   readonly tabelasAbertasSerie = computed<PoChartSerie[]>(() => serieTabelas(this.itensAbertos()));
