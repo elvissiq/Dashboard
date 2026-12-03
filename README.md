@@ -24,10 +24,10 @@ Acesse em <https://dashboard.protheus-vpsoracle.duckdns.org> e entre com a sua c
 > A consulta sai do servidor do Dashboard, não do seu computador. O REST do Protheus do cliente precisa estar
 > acessível pela internet. Endereços que só funcionam pela VPN ou pela rede interna do cliente não respondem.
 
-## Pré-requisito no Protheus do cliente: aplicar o patch `zStamp.ptm`
+## Pré-requisito no Protheus do cliente: aplicar o patch `zStampAPI.ptm`
 
 O Dashboard conversa com o Protheus por uma API própria, a **`zStampAPI`**. Ela **não existe no Protheus padrão**, então
-antes da primeira análise é preciso **aplicar o patch [`zStamp.ptm`](zStamp.ptm) no repositório (RPO) do cliente**.
+antes da primeira análise é preciso **aplicar o patch [`zStampAPI.ptm`](zStampAPI.ptm) no repositório (RPO) do cliente**.
 Sem ele, a análise para com o aviso de que a API não foi encontrada (HTTP 404).
 
 O patch contém o fonte [`zStampAPI.prw`](zStampAPI.prw), a API REST `GET /api/retail/v1/zStampAPI`. Ela conta os
@@ -36,7 +36,7 @@ registros de uma tabela no período e, quando pedido, cria os campos de auditori
 ### Passo a passo
 
 1. **Aplique o patch** com o TOTVS Developer Studio (VS Code com a extensão *TOTVS Developer Studio*): conecte no
-   AppServer do cliente, abra o menu de patches (*Aplicar patch*), escolha o arquivo `zStamp.ptm` e confirme.
+   AppServer do cliente, abra o menu de patches (*Aplicar patch*), escolha o arquivo `zStampAPI.ptm` e confirme.
    Faça isso em **todos os ambientes** que o Dashboard vai consultar. Se o AppServer usar RPO por ambiente ou
    balanceamento, aplique em cada um ou siga a rotina de troca de RPO do cliente.
 2. **Confirme que o REST está ativo** no AppServer (seção de REST/HTTP no `appserver.ini`) e anote a URL base,
@@ -57,7 +57,7 @@ têm"** na *Nova análise* e rode de novo: a `zStampAPI` cria os campos na hora,
 A criação precisa abrir a tabela em **modo exclusivo**, então rode fora do horário de uso. Os campos só registram
 inclusões e alterações feitas **depois** de criados: o histórico anterior não é recuperado.
 
-> **Ao alterar os fontes:** depois de mudar o `zStampAPI.prw`, compile e gere um novo `zStamp.ptm`
+> **Ao alterar os fontes:** depois de mudar o `zStampAPI.prw`, compile e gere um novo `zStampAPI.ptm`
 > para que o patch distribuído esteja igual ao código do repositório.
 
 ## Funcionalidades (resumo técnico)
@@ -78,6 +78,6 @@ inclusões e alterações feitas **depois** de criados: o histórico anterior n�
 | `api/` | API FastAPI: login Google, clientes, análises, comparação; também entrega as telas |
 | `web/` | Telas em Angular + PO UI (`web/dist` já vem compilado) |
 | `dashboard/` | Banco SQLite, consulta de CNPJ e cliente da API do Protheus |
-| `zStampAPI.prw`, `zStamp.ptm` | Fonte ADVPL da API REST e o patch para aplicar no RPO do cliente |
+| `zStampAPI.prw`, `zStampAPI.ptm` | Fonte ADVPL da API REST e o patch para aplicar no RPO do cliente |
 | `deploy/` | Instalação na VPS (systemd + Nginx) e guia [`deploy/DEPLOY.md`](deploy/DEPLOY.md) |
 | `tests/` | Testes (`pytest`) |
