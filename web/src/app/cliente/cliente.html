@@ -235,7 +235,15 @@
           <div class="kpi"><div><span>Com erro</span><strong>{{ r.erros.length }}</strong></div></div>
         </section>
 
-        @if (r.sem_auditoria.length) {
+        @if (r.sem_auditoria.length && pediuCriar()) {
+          <div class="alerta erro">
+            <i class="an an-x-circle"></i>
+            <div>
+              <strong>Não foi possível criar os campos de auditoria em:</strong>
+              {{ r.sem_auditoria.map(t => t.tabela).join(', ') }}. O motivo de cada tabela está na coluna Observação.
+            </div>
+          </div>
+        } @else if (r.sem_auditoria.length) {
           <div class="alerta">
             <i class="an an-warning"></i>
             <div>

@@ -176,6 +176,7 @@ export class ClienteDetalhe implements OnInit {
   readonly testeConexao = signal<{ ok: boolean; mensagem: string } | null>(null);
   readonly resultado = signal<ResultadoAnalise | null>(null);
   readonly erroAnalise = signal('');
+  readonly pediuCriar = signal(false);
   readonly erroEmpresa = computed(() => (this.resultado()?.erros ?? []).some((e) => /empresa\/filial/i.test(e.mensagem)));
   readonly colunasResultado: PoTableColumn[] = [
     { property: 'tabela', label: 'Tabela', width: '90px' },
@@ -192,6 +193,7 @@ export class ClienteDetalhe implements OnInit {
         { value: 'sem', label: 'Sem auditoria', color: 'color-08' },
       ],
     },
+    { property: 'mensagem', label: 'Observação' },
   ];
   readonly linhasResultado = computed(() => {
     const r = this.resultado();
@@ -213,7 +215,7 @@ export class ClienteDetalhe implements OnInit {
     if (this.erroAnalise()) {
       return { label: 'Revisar conexão', action: () => { this.modalResultado.close(); this.irPara('conexao'); } };
     }
-    if (r?.sem_auditoria.length && !this.form.criar_campos) {
+    if (r?.sem_auditoria.length && !this.pediuCriar()) {
       return { label: 'Criar campos e rodar de novo', action: () => this.rodarCriando() };
     }
     if (r?.analise_id && this.analises().length > 1) {
@@ -378,6 +380,7 @@ export class ClienteDetalhe implements OnInit {
       return;
     }
     this.modalNova.close();
+    this.pediuCriar.set(f.criar_campos);
     this.executando.set(true);
     this.resultado.set(null);
     this.erroAnalise.set('');
