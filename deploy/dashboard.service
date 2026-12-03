@@ -1,0 +1,18 @@
+[Unit]
+Description=Dashboard Controle de Uso (Streamlit)
+After=network.target
+
+[Service]
+Type=simple
+User=dashboard
+Group=dashboard
+WorkingDirectory=/opt/dashboard
+EnvironmentFile=/etc/dashboard.env
+ExecStart=/opt/dashboard/.venv/bin/streamlit run app.py
+Restart=always
+RestartSec=5
+# Limita a memória para não derrubar a VPS
+MemoryMax=600M
+
+[Install]
+WantedBy=multi-user.target

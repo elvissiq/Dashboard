@@ -1,0 +1,165 @@
+"""Persistência em SQLite: clientes, análises e itens das análises."""
+import json
+import os
+import sqlite3
+from contextlib import contextmanager
+from datetime import date, datetime
+
+from .config import DB_PATH
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS clientes (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    cnpj          TEXT NOT NULL UNIQUE,
+    razao_social  TEXT,
+    nome_fantasia TEXT NOT NULL,
+    municipio     TEXT,
+    uf            TEXT,
+    url_raiz      TEXT,
+    usuario_api   TEXT,
+    filial        TEXT,
+    criado_por    TEXT NOT NULL,
+    criado_em     TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS analises (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    cliente_id   INTEGER NOT NULL REFERENCES clientes(id) ON DELETE CASCADE,
+    descricao    TEXT,
+    data_inicio  TEXT NOT NULL,
+    data_fim     TEXT NOT NULL,
+    filial       TEXT,
+    modulos      TEXT NOT NULL,
+    criado_por   TEXT NOT NULL,
+    criado_em    TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS analise_itens (
+    analise_id  INTEGER NOT NULL REFERENCES analises(id) ON DELETE CASCADE,
+    tabela      TEXT NOT NULL,
+    nome        TEXT,
+    quantidade  INTEGER NOT NULL,
+    PRIMARY KEY (analise_id, tabela)
+);
+CREATE INDEX IF NOT EXISTS idx_analises_cliente ON analises(cliente_id, criado_em);
+"""
+
+
+def _agora() -> str:
+    return datetime.now().isoformat(timespec="seconds")
+
+
+@contextmanager
+def conectar(caminho: str | None = None):
+    caminho = caminho or DB_PATH
+    os.makedirs(os.path.dirname(os.path.abspath(caminho)), exist_ok=True)
+    con = sqlite3.connect(caminho)
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA foreign_keys = ON")
+    try:
+        yield con
+        con.commit()
+    finally:
+        con.close()
+
+
+def inicializar(caminho: str | None = None) -> None:
+    with conectar(caminho) as con:
+        con.executescript(SCHEMA)
+
+
+# ---------------------------------------------------------------- clientes
+def listar_clientes(busca: str = "", caminho: str | None = None) -> list[dict]:
+    sql = """
+        SELECT c.*, COUNT(a.id) AS total_analises, MAX(a.criado_em) AS ultima_analise
+        FROM clientes c LEFT JOIN analises a ON a.cliente_id = c.id
+        WHERE (? = '' OR c.nome_fantasia LIKE ? OR c.razao_social LIKE ? OR c.cnpj LIKE ?)
+        GROUP BY c.id ORDER BY c.nome_fantasia COLLATE NOCASE
+    """
+    termo = f"%{busca.strip()}%"
+    with conectar(caminho) as con:
+        return [dict(r) for r in con.execute(sql, (busca.strip(), termo, termo, termo))]
+
+
+def obter_cliente(cliente_id: int, caminho: str | None = None) -> dict | None:
+    with conectar(caminho) as con:
+        r = con.execute("SELECT * FROM clientes WHERE id = ?", (cliente_id,)).fetchone()
+        return dict(r) if r else None
+
+
+def obter_cliente_por_cnpj(cnpj: str, caminho: str | None = None) -> dict | None:
+    with conectar(caminho) as con:
+        r = con.execute("SELECT * FROM clientes WHERE cnpj = ?", (cnpj,)).fetchone()
+        return dict(r) if r else None
+
+
+def criar_cliente(cnpj: str, nome_fantasia: str, razao_social: str, criado_por: str,
+                  municipio: str = "", uf: str = "", caminho: str | None = None) -> int:
+    with conectar(caminho) as con:
+        cur = con.execute(
+            """INSERT INTO clientes (cnpj, razao_social, nome_fantasia, municipio, uf, criado_por, criado_em)
+               VALUES (?, ?, ?, ?, ?, ?, ?)""",
+            (cnpj, razao_social, nome_fantasia, municipio, uf, criado_por, _agora()),
+        )
+        return cur.lastrowid
+
+
+def atualizar_conexao(cliente_id: int, url_raiz: str, usuario_api: str, filial: str,
+                      caminho: str | None = None) -> None:
+    """Guarda URL, usuário e filial para preencher a próxima análise. A senha nunca é salva."""
+    with conectar(caminho) as con:
+        con.execute("UPDATE clientes SET url_raiz = ?, usuario_api = ?, filial = ? WHERE id = ?",
+                    (url_raiz, usuario_api, filial, cliente_id))
+
+
+def excluir_cliente(cliente_id: int, caminho: str | None = None) -> None:
+    with conectar(caminho) as con:
+        con.execute("DELETE FROM clientes WHERE id = ?", (cliente_id,))
+
+
+# ---------------------------------------------------------------- análises
+def salvar_analise(cliente_id: int, data_inicio: date, data_fim: date, filial: str,
+                   modulos: list[str], itens: list[dict], criado_por: str,
+                   descricao: str = "", caminho: str | None = None) -> int:
+    with conectar(caminho) as con:
+        cur = con.execute(
+            """INSERT INTO analises (cliente_id, descricao, data_inicio, data_fim, filial, modulos, criado_por, criado_em)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (cliente_id, descricao, data_inicio.isoformat(), data_fim.isoformat(), filial,
+             json.dumps(modulos, ensure_ascii=False), criado_por, _agora()),
+        )
+        analise_id = cur.lastrowid
+        con.executemany(
+            "INSERT INTO analise_itens (analise_id, tabela, nome, quantidade) VALUES (?, ?, ?, ?)",
+            [(analise_id, i["tabela"], i["nome"], int(i["quantidade"])) for i in itens],
+        )
+        return analise_id
+
+
+def listar_analises(cliente_id: int, caminho: str | None = None) -> list[dict]:
+    sql = """
+        SELECT a.*, COALESCE(SUM(i.quantidade), 0) AS total_registros, COUNT(i.tabela) AS total_tabelas
+        FROM analises a LEFT JOIN analise_itens i ON i.analise_id = a.id
+        WHERE a.cliente_id = ? GROUP BY a.id ORDER BY a.criado_em DESC, a.id DESC
+    """
+    with conectar(caminho) as con:
+        linhas = [dict(r) for r in con.execute(sql, (cliente_id,))]
+    for l in linhas:
+        l["modulos"] = json.loads(l["modulos"])
+    return linhas
+
+
+def itens_das_analises(analise_ids: list[int], caminho: str | None = None) -> list[dict]:
+    if not analise_ids:
+        return []
+    marcadores = ",".join("?" * len(analise_ids))
+    sql = f"""
+        SELECT i.analise_id, i.tabela, i.nome, i.quantidade, a.criado_em, a.data_inicio, a.data_fim, a.descricao
+        FROM analise_itens i JOIN analises a ON a.id = i.analise_id
+        WHERE i.analise_id IN ({marcadores}) ORDER BY a.criado_em, i.tabela
+    """
+    with conectar(caminho) as con:
+        return [dict(r) for r in con.execute(sql, list(analise_ids))]
+
+
+def excluir_analise(analise_id: int, caminho: str | None = None) -> None:
+    with conectar(caminho) as con:
+        con.execute("DELETE FROM analises WHERE id = ?", (analise_id,))
