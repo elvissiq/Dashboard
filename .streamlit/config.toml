@@ -1,0 +1,10 @@
+[server]
+headless = true
+port = 8501
+address = "127.0.0.1"   # só o Caddy (proxy reverso) acessa a porta do Streamlit
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"
