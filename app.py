@@ -8,6 +8,11 @@ st.set_page_config(page_title="Dashboard Controle de Uso", page_icon="📊", lay
 
 db.inicializar()
 usuario = usuario_logado()
+if st.session_state.get("usuario_registrado") != usuario["email"]:
+    # Primeiro login cria a conta com os dados do Google; os seguintes atualizam nome, foto e último acesso
+    if db.registrar_acesso(usuario["email"], usuario["name"], usuario.get("picture")):
+        st.toast(f"Bem-vindo, {usuario['name']}! Sua conta foi criada.")
+    st.session_state.usuario_registrado = usuario["email"]
 
 with st.sidebar:
     if usuario.get("picture"):

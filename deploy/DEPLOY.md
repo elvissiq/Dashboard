@@ -77,8 +77,8 @@ O script cria o usuário de sistema `dashboard`, baixa o código em `/opt/dashbo
 
 Na primeira instalação o script pergunta:
 
-- **E-mails que podem entrar** (separados por vírgula) e **domínios liberados** (ex.: `totvs.com.br`).
-  Preencha pelo menos um: se os dois ficarem vazios, **qualquer conta Google entra**.
+- **E-mails** e **domínios** para restringir o acesso. Deixe os dois em branco para liberar qualquer conta Google:
+  no primeiro login o Dashboard cria a conta do usuário com nome, e-mail e foto do Google, e cada usuário vê só os próprios clientes e análises.
 - **Chave secreta do cliente OAuth** (`GOCSPX-...`) do passo 2.
 
 O `client_id` e o endereço de retorno já vêm preenchidos, e o `cookie_secret` é gerado automaticamente.

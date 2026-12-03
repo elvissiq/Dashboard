@@ -17,7 +17,7 @@ def test_fluxo_cliente_analises_comparacao(tmp_path):
     lista = db.listar_analises(cid, caminho=caminho)
     assert [a["id"] for a in lista] == [a2, a1]
     assert lista[0]["total_registros"] == 19
-    assert db.listar_clientes("acme", caminho=caminho)[0]["total_analises"] == 2
+    assert db.listar_clientes("a@b.com", "acme", caminho=caminho)[0]["total_analises"] == 2
 
     pv = matriz(db.itens_das_analises([a1, a2], caminho=caminho))
     base, comp = pv.columns
@@ -27,5 +27,5 @@ def test_fluxo_cliente_analises_comparacao(tmp_path):
     assert d.loc["Fornecedores (SA2)", "Variação %"] == 50
     assert d.loc["Solicitacoes (SC1)", "Variação %"] is None or d["Variação %"].isna()["Solicitacoes (SC1)"]
 
-    db.excluir_cliente(cid, caminho=caminho)
+    db.excluir_cliente(cid, "a@b.com", caminho=caminho)
     assert db.itens_das_analises([a1, a2], caminho=caminho) == []
