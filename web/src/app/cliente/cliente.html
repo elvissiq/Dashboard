@@ -130,9 +130,12 @@
       }
     </po-tab>
 
-    <po-tab p-label="Nova análise" [p-active]="aba() === 'nova'" (p-click)="irPara('nova')">
-      <form class="form" (ngSubmit)="executar()">
-        <h3 class="titulo-secao">Conexão com o Protheus</h3>
+    <po-tab p-label="Conexão" [p-active]="aba() === 'conexao'" (p-click)="irPara('conexao')">
+      <form class="form" (ngSubmit)="testarConexao()">
+        <p class="explica">
+          Dados de acesso ao REST do Protheus deste cliente. A URL, a empresa, a filial e o usuário ficam salvos. A senha
+          não é guardada no servidor: fica só nesta tela enquanto ela estiver aberta.
+        </p>
         <div class="grade-form">
           <po-input
             class="col-2"
@@ -143,9 +146,70 @@
             p-required
             [(ngModel)]="form.url_raiz"
           />
-          <po-input name="filial" p-label="Filial" p-placeholder="Ex.: 01" [p-optional]="true" [(ngModel)]="form.filial" />
+          <po-input
+            name="empresa"
+            p-label="Empresa"
+            p-placeholder="Ex.: 01"
+            p-help="Grupo de empresas do Protheus."
+            [(ngModel)]="form.empresa"
+          />
           <po-input name="usuario" p-label="Usuário" p-required [(ngModel)]="form.usuario" />
           <po-password name="senha" p-label="Senha" p-required p-no-autocomplete [(ngModel)]="form.senha" />
+          <po-input
+            name="filial"
+            p-label="Filial"
+            p-placeholder="Ex.: 01"
+            p-help="Filial a que o usuário tem acesso."
+            [(ngModel)]="form.filial"
+          />
+        </div>
+
+        @if (testeConexao(); as t) {
+          <div class="alerta" [class.info]="t.ok" [class.erro]="!t.ok">
+            <i class="an" [class.an-check-circle]="t.ok" [class.an-x-circle]="!t.ok"></i>
+            <div>{{ t.mensagem }}</div>
+          </div>
+        }
+
+        <div class="rodape-form">
+          <po-button
+            p-label="Salvar e testar conexão"
+            p-icon="an an-plugs-connected"
+            p-kind="secondary"
+            p-size="large"
+            [p-loading]="testando()"
+            (p-click)="testarConexao()"
+          />
+          <po-button
+            p-label="Ir para a análise"
+            p-icon="an an-arrow-right"
+            p-kind="primary"
+            p-size="large"
+            [p-disabled]="!conexaoPronta()"
+            (p-click)="irPara('nova')"
+          />
+        </div>
+      </form>
+    </po-tab>
+
+    <po-tab p-label="Nova análise" [p-active]="aba() === 'nova'" (p-click)="irPara('nova')">
+      <form class="form" (ngSubmit)="executar()">
+        <div class="resumo-conexao" [class.pendente]="!conexaoPronta()">
+          <i class="an" [class.an-plugs-connected]="conexaoPronta()" [class.an-plugs]="!conexaoPronta()"></i>
+          <div>
+            @if (conexaoPronta()) {
+              <strong>{{ form.url_raiz }}</strong>
+              <span>
+                Usuário {{ form.usuario }}{{ form.empresa ? ' · Empresa ' + form.empresa : '' }}{{
+                  form.filial ? ' · Filial ' + form.filial : ''
+                }}
+              </span>
+            } @else {
+              <strong>Conexão não preenchida</strong>
+              <span>Informe a URL, o usuário e a senha na aba Conexão antes de executar.</span>
+            }
+          </div>
+          <po-button p-label="Alterar conexão" p-kind="tertiary" (p-click)="irPara('conexao')" />
         </div>
 
         <h3 class="titulo-secao">Período e módulos</h3>
@@ -182,12 +246,36 @@
         </div>
       </form>
 
-      @if (erroAnalise()) {
-        <div class="alerta erro"><i class="an an-warning-circle"></i> {{ erroAnalise() }}</div>
-      }
+    </po-tab>
+  </po-tabs>
+</po-page-default>
+
+<po-modal #modalItens [p-title]="'Análise #' + (analiseAberta()?.id ?? '')" p-size="lg">
+  <po-table [p-columns]="colunasItens" [p-items]="itensAbertos()" p-striped p-hide-columns-manager [p-loading]="!itensAbertos().length" />
+</po-modal>
+
+@if (executando()) {
+  <po-loading-overlay [p-screen-lock]="true" p-text="Consultando o Protheus, tabela por tabela..." />
+}
+
+<po-modal
+  #modalResultado
+  [p-title]="tituloResultado()"
+  p-size="xl"
+  [p-primary-action]="fecharResultado"
+  [p-secondary-action]="acaoSecundariaResultado()"
+>
+  @if (erroAnalise()) {
+    <div class="alerta erro"><i class="an an-warning-circle"></i> {{ erroAnalise() }}</div>
+  }
 
       @if (resultado(); as r) {
-        <h3 class="titulo-secao">Resultado</h3>
+        @if (!r.analise_id) {
+          <div class="alerta">
+            <i class="an an-info"></i>
+            <div>Nenhuma tabela pôde ser contada, por isso a análise não foi salva. Veja os avisos abaixo.</div>
+          </div>
+        }
         <section class="kpis">
           <div class="kpi"><div><span>Tabelas contadas</span><strong>{{ r.itens.length }}</strong></div></div>
           <div class="kpi"><div><span>Registros</span><strong>{{ totalResultado() | number }}</strong></div></div>
@@ -210,16 +298,19 @@
             <div><strong>Campos criados em:</strong> {{ r.criadas.map(t => t.tabela).join(', ') }}.</div>
           </div>
         }
+        @if (erroEmpresa()) {
+          <div class="alerta">
+            <i class="an an-buildings"></i>
+            <div>
+              <strong>O Protheus recusou a empresa/filial.</strong> Preencha os campos Empresa e Filial com um grupo e
+              uma filial a que esse usuário tem acesso, e rode de novo.
+            </div>
+          </div>
+        }
         @for (e of r.erros; track e.tabela) {
           <div class="alerta erro"><i class="an an-x-circle"></i> {{ e.tabela }}: {{ e.mensagem }}</div>
         }
 
-        <po-table [p-columns]="colunasResultado" [p-items]="linhasResultado()" p-striped p-hide-columns-manager />
+        <po-table [p-columns]="colunasResultado" [p-items]="linhasResultado()" p-striped p-hide-columns-manager [p-height]="320" />
       }
-    </po-tab>
-  </po-tabs>
-</po-page-default>
-
-<po-modal #modalItens [p-title]="'Análise #' + (analiseAberta()?.id ?? '')" p-size="lg">
-  <po-table [p-columns]="colunasItens" [p-items]="itensAbertos()" p-striped p-hide-columns-manager [p-loading]="!itensAbertos().length" />
 </po-modal>

@@ -18,7 +18,7 @@ def cliente_api(tmp_path, monkeypatch):
     from api import main
     importlib.reload(main)
 
-    def falso(url, usuario, senha, filial, tabela, ini, fim, criar=False):
+    def falso(url, usuario, senha, filial, tabela, ini, fim, criar=False, empresa=""):
         semaud = tabela == "SAH" and not criar
         return {"tabela": tabela, "nome": "T " + tabela, "quantidade": 0 if semaud else 10,
                 "inclusoes": 3, "auditoria": not semaud, "campos_criados": tabela == "SAH" and criar,
@@ -53,6 +53,10 @@ def test_fluxo_completo(cliente_api, monkeypatch):
     assert comp["total_base"] == 40 and comp["total_comparada"] == 50
     sah = next(v for v in comp["variacao"] if "SAH" in v["tabela"])
     assert sah["base"] is None and sah["comparada"] == 10
+
+    t = c.post(f"/api/clientes/{cid}/conexao/testar", json={"url_raiz": "http://x/rest", "usuario": "a",
+                                                           "senha": "b", "empresa": "01", "filial": "0101"}).json()
+    assert t["ok"] and c.get(f"/api/clientes/{cid}").json()["empresa"] == "01"
 
     assert c.put("/api/me/tema", json={"tema": "Escuro"}).json()["tema"] == "Escuro"
     assert c.get("/api/me").json()["tema"] == "Escuro"

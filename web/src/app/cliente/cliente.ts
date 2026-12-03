@@ -9,6 +9,7 @@ import {
   PoChartType,
   PoCheckboxGroupOption,
   PoDialogService,
+  PoModalAction,
   PoModalComponent,
   PoModule,
   PoMultiselectOption,
@@ -22,6 +23,7 @@ import { Analise, Api, Cliente, Comparacao, ItemAnalise, NovaAnalise, ResultadoA
 
 const hoje = () => new Date().toISOString().slice(0, 10);
 const inicioDoMes = () => hoje().slice(0, 8) + '01';
+type Aba = 'analises' | 'comparar' | 'conexao' | 'nova';
 const br = (iso: string) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '');
 
 @Component({
@@ -36,17 +38,18 @@ export class ClienteDetalhe implements OnInit {
   private aviso = inject(PoNotificationService);
   private dialogo = inject(PoDialogService);
   @ViewChild('modalItens', { static: true }) modalItens!: PoModalComponent;
+  @ViewChild('modalResultado', { static: true }) modalResultado!: PoModalComponent;
 
   readonly id = input.required<string>();
   readonly cliente = signal<Cliente | null>(null);
   readonly analises = signal<Analise[]>([]);
-  readonly aba = signal<'analises' | 'comparar' | 'nova'>('analises');
+  readonly aba = signal<Aba>('analises');
 
   readonly breadcrumb = computed<PoBreadcrumb>(() => ({
     items: [{ label: 'Clientes', link: '/clientes' }, { label: this.cliente()?.nome_fantasia ?? '...' }],
   }));
   readonly acoes: PoPageAction[] = [
-    { label: 'Nova análise', icon: 'an an-play', action: () => this.aba.set('nova') },
+    { label: 'Nova análise', icon: 'an an-play', action: () => this.irPara(this.conexaoPronta() ? 'nova' : 'conexao') },
     { label: 'Excluir cliente', icon: 'an an-trash', type: 'danger', action: () => this.excluirCliente() },
   ];
 
@@ -157,6 +160,7 @@ export class ClienteDetalhe implements OnInit {
     usuario: '',
     senha: '',
     filial: '',
+    empresa: '',
     data_inicio: inicioDoMes(),
     data_fim: hoje(),
     modulos: [],
@@ -164,8 +168,11 @@ export class ClienteDetalhe implements OnInit {
     criar_campos: false,
   };
   readonly executando = signal(false);
+  readonly testando = signal(false);
+  readonly testeConexao = signal<{ ok: boolean; mensagem: string } | null>(null);
   readonly resultado = signal<ResultadoAnalise | null>(null);
   readonly erroAnalise = signal('');
+  readonly erroEmpresa = computed(() => (this.resultado()?.erros ?? []).some((e) => /empresa\/filial/i.test(e.mensagem)));
   readonly colunasResultado: PoTableColumn[] = [
     { property: 'tabela', label: 'Tabela', width: '90px' },
     { property: 'nome', label: 'Descrição' },
@@ -190,6 +197,26 @@ export class ClienteDetalhe implements OnInit {
       ...r.sem_auditoria.map((i) => ({ ...i, quantidade: null, inclusoes: null, situacao: 'sem' })),
     ].sort((a, b) => a.tabela.localeCompare(b.tabela));
   });
+  readonly tituloResultado = computed(() => {
+    if (this.erroAnalise()) return 'Não foi possível executar a análise';
+    const r = this.resultado();
+    if (!r) return 'Resultado';
+    return r.analise_id ? `Análise #${r.analise_id} concluída` : 'Análise sem tabelas contadas';
+  });
+  readonly fecharResultado: PoModalAction = { label: 'Fechar', action: () => this.modalResultado.close() };
+  readonly acaoSecundariaResultado = computed<PoModalAction | undefined>(() => {
+    const r = this.resultado();
+    if (this.erroAnalise()) {
+      return { label: 'Revisar conexão', action: () => { this.modalResultado.close(); this.irPara('conexao'); } };
+    }
+    if (r?.sem_auditoria.length && !this.form.criar_campos) {
+      return { label: 'Criar campos e rodar de novo', action: () => this.rodarCriando() };
+    }
+    if (r?.analise_id && this.analises().length > 1) {
+      return { label: 'Ver comparação', action: () => { this.modalResultado.close(); this.irPara('comparar'); } };
+    }
+    return undefined;
+  });
   readonly totalResultado = computed(() => (this.resultado()?.itens ?? []).reduce((s, i) => s + i.quantidade, 0));
 
   ngOnInit() {
@@ -200,6 +227,7 @@ export class ClienteDetalhe implements OnInit {
         this.form.url_raiz = c.url_raiz ?? '';
         this.form.usuario = c.usuario_api ?? '';
         this.form.filial = c.filial ?? '';
+        this.form.empresa = c.empresa ?? '';
       },
       error: (e) => {
         this.aviso.error(mensagemErro(e));
@@ -287,16 +315,47 @@ export class ClienteDetalhe implements OnInit {
     this.comparar();
   }
 
+  conexaoPronta() {
+    return !!(this.form.url_raiz && this.form.usuario && this.form.senha);
+  }
+
+  testarConexao() {
+    const f = this.form;
+    if (!this.conexaoPronta()) {
+      this.aviso.warning('Preencha a URL do REST, o usuário e a senha.');
+      return;
+    }
+    this.testando.set(true);
+    this.testeConexao.set(null);
+    this.api
+      .testarConexao(Number(this.id()), {
+        url_raiz: f.url_raiz,
+        usuario: f.usuario,
+        senha: f.senha,
+        empresa: f.empresa,
+        filial: f.filial,
+      })
+      .subscribe({
+        next: (r) => {
+          this.testando.set(false);
+          this.testeConexao.set(r);
+        },
+        error: (e) => {
+          this.testando.set(false);
+          this.testeConexao.set({ ok: false, mensagem: mensagemErro(e) });
+        },
+      });
+  }
+
   executar() {
     const f = this.form;
-    const faltando = [
-      !f.url_raiz && 'URL do REST',
-      !f.usuario && 'usuário',
-      !f.senha && 'senha',
-      !f.modulos.length && 'módulos',
-    ].filter(Boolean);
-    if (faltando.length) {
-      this.aviso.warning(`Preencha: ${faltando.join(', ')}.`);
+    if (!this.conexaoPronta()) {
+      this.aviso.warning('Preencha a conexão antes de executar.');
+      this.irPara('conexao');
+      return;
+    }
+    if (!f.modulos.length) {
+      this.aviso.warning('Selecione pelo menos um módulo.');
       return;
     }
     this.executando.set(true);
@@ -306,16 +365,15 @@ export class ClienteDetalhe implements OnInit {
       next: (r) => {
         this.executando.set(false);
         this.resultado.set(r);
+        this.modalResultado.open();
         if (r.analise_id) {
-          this.aviso.success(`Análise #${r.analise_id} salva.`);
           this.carregarAnalises();
-        } else {
-          this.aviso.warning('Nenhuma tabela pôde ser contada, então a análise não foi salva.');
         }
       },
       error: (e) => {
         this.executando.set(false);
         this.erroAnalise.set(mensagemErro(e));
+        this.modalResultado.open();
       },
     });
   }
@@ -336,7 +394,22 @@ export class ClienteDetalhe implements OnInit {
     URL.revokeObjectURL(a.href);
   }
 
-  irPara(aba: 'analises' | 'comparar' | 'nova') {
+  rodarCriando() {
+    this.dialogo.confirm({
+      title: 'Criar campos de auditoria',
+      message:
+        'A zStampAPI vai criar S_T_A_M_P_ e I_N_S_D_T nas tabelas sem auditoria. Isso abre cada tabela em modo exclusivo, ' +
+        'então ninguém pode estar usando. Só os registros incluídos ou alterados depois disso entram na contagem. Continuar?',
+      literals: { confirm: 'Criar e rodar', cancel: 'Cancelar' },
+      confirm: () => {
+        this.modalResultado.close();
+        this.form.criar_campos = true;
+        this.executar();
+      },
+    });
+  }
+
+  irPara(aba: Aba) {
     this.aba.set(aba);
   }
 }

@@ -22,6 +22,7 @@ export interface Cliente {
   url_raiz?: string;
   usuario_api?: string;
   filial?: string;
+  empresa?: string;
   total_analises?: number;
   ultima_analise?: string | null;
   criado_em?: string;
@@ -89,6 +90,7 @@ export interface NovaAnalise {
   usuario: string;
   senha: string;
   filial: string;
+  empresa: string;
   data_inicio: string;
   data_fim: string;
   modulos: string[];
@@ -154,6 +156,9 @@ export class Api {
   }
   novaAnalise(clienteId: number, dados: NovaAnalise) {
     return this.http.post<ResultadoAnalise>(`/api/clientes/${clienteId}/analises`, dados);
+  }
+  testarConexao(clienteId: number, dados: { url_raiz: string; usuario: string; senha: string; empresa: string; filial: string }) {
+    return this.http.post<{ ok: boolean; mensagem: string }>(`/api/clientes/${clienteId}/conexao/testar`, dados);
   }
   comparacao(clienteId: number, ids: number[], base?: number, comparada?: number) {
     let params = new HttpParams().set('ids', ids.join(','));

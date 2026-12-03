@@ -15,10 +15,11 @@ class EndpointNaoEncontrado(ProtheusErro):
 
 
 def consultar_tabela(url_raiz: str, usuario: str, senha: str, filial: str, tabela: str,
-                     data_inicio: date, data_fim: date, criar_campos: bool = False) -> dict:
+                     data_inicio: date, data_fim: date, criar_campos: bool = False,
+                     empresa: str = "") -> dict:
     url = url_raiz.strip().rstrip("/") + ENDPOINT_ZSTAMP
     params = {
-        "company": "",
+        "company": empresa or "",
         "branch": filial or "",
         "table": tabela,
         "data_inicio": data_inicio.strftime("%d/%m/%Y"),
@@ -26,7 +27,10 @@ def consultar_tabela(url_raiz: str, usuario: str, senha: str, filial: str, tabel
     }
     if criar_campos:
         params["criar"] = "S"
-    r = requests.get(url, params=params, auth=(usuario, senha), timeout=30)
+    # O REST do Protheus escolhe empresa/filial pelo cabeçalho tenantId. Sem ele, cada thread do
+    # REST pode estar numa empresa diferente e devolver 403 "Usuário sem acesso a empresa/filial".
+    headers = {"tenantId": f"{empresa},{filial or ''}"} if empresa else {}
+    r = requests.get(url, params=params, headers=headers, auth=(usuario, senha), timeout=30)
     if r.status_code == 401:
         raise ProtheusErro("Acesso negado: verifique usuário e senha do Protheus.")
     falha = _mensagem_fault(r)
@@ -35,6 +39,11 @@ def consultar_tabela(url_raiz: str, usuario: str, senha: str, filial: str, tabel
             "O servidor do Protheus respondeu, mas a API zStampAPI não foi encontrada (HTTP 404). "
             "Confira se a URL raiz termina no caminho do REST (ex.: https://IP:PORTA/rest) "
             "e se o fonte zStampAPI.prw está compilado no ambiente REST desse cliente."
+        )
+    if r.status_code == 403 and "empresa" in (falha or "").lower():
+        raise ProtheusErro(
+            f"Erro HTTP 403 na tabela {tabela}: {falha} Informe a Empresa (grupo, ex.: 01) e a Filial "
+            "a que o usuário tem acesso no Protheus."
         )
     if r.status_code != 200:
         detalhe = f": {falha}" if falha else "."

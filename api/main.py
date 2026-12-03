@@ -176,11 +176,37 @@ def excluir_analise(cliente_id: int, analise_id: int, u: dict = Depends(usuario_
     return {"ok": True}
 
 
+class Conexao(BaseModel):
+    url_raiz: str = Field(min_length=4)
+    usuario: str = Field(min_length=1)
+    senha: str = Field(min_length=1)
+    filial: str = ""
+    empresa: str = ""
+
+
+@app.post("/api/clientes/{cliente_id}/conexao/testar")
+def testar_conexao(cliente_id: int, dados: Conexao, u: dict = Depends(usuario_atual)):
+    """Salva a conexão (sem a senha) e faz uma consulta de teste na SA1."""
+    _cliente_ou_404(cliente_id, u)
+    db.atualizar_conexao(cliente_id, dados.url_raiz.strip(), dados.usuario.strip(), dados.filial.strip(),
+                         dados.empresa.strip())
+    hoje = date.today()
+    try:
+        r = consultar_tabela(dados.url_raiz, dados.usuario, dados.senha, dados.filial, "SA1", hoje, hoje,
+                             False, dados.empresa.strip())
+    except ProtheusErro as e:
+        return {"ok": False, "mensagem": str(e)}
+    except Exception as e:
+        return {"ok": False, "mensagem": f"Não foi possível conectar ao Protheus: {e}"}
+    return {"ok": True, "mensagem": f"Conectado. A zStampAPI respondeu ({r['nome']})."}
+
+
 class NovaAnalise(BaseModel):
     url_raiz: str = Field(min_length=4)
     usuario: str = Field(min_length=1)
     senha: str = Field(min_length=1)
     filial: str = ""
+    empresa: str = ""
     data_inicio: date
     data_fim: date
     modulos: list[str] = Field(min_length=1)
@@ -197,13 +223,14 @@ def nova_analise(cliente_id: int, dados: NovaAnalise, u: dict = Depends(usuario_
     if invalidos:
         raise HTTPException(400, f"Módulos inválidos: {', '.join(invalidos)}")
 
-    db.atualizar_conexao(cliente_id, dados.url_raiz.strip(), dados.usuario.strip(), dados.filial.strip())
+    db.atualizar_conexao(cliente_id, dados.url_raiz.strip(), dados.usuario.strip(), dados.filial.strip(),
+                         dados.empresa.strip())
     tabelas = sorted({t for m in dados.modulos for t in MAPA_MODULOS[m]})
     resultados, sem_auditoria, criadas, erros = [], [], [], []
     for tabela in tabelas:
         try:
             r = consultar_tabela(dados.url_raiz, dados.usuario, dados.senha, dados.filial, tabela,
-                                 dados.data_inicio, dados.data_fim, dados.criar_campos)
+                                 dados.data_inicio, dados.data_fim, dados.criar_campos, dados.empresa.strip())
         except EndpointNaoEncontrado as e:
             raise HTTPException(502, str(e))
         except ProtheusErro as e:
