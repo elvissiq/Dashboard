@@ -37,6 +37,7 @@
       @if (analises().length) {
         <div class="graficos">
           <po-chart
+            (p-series-click)="mostrarValor($event)"
             p-title="Registros por análise"
             [p-type]="tipoColuna"
             [p-series]="historicoSerie()"
@@ -45,10 +46,11 @@
             [p-data-label]="{ fixed: true }"
           />
           <po-chart
+            (p-series-click)="mostrarValor($event)"
             [p-title]="'Participação por tabela na análise #' + (ultima()?.id ?? '')"
             [p-type]="tipoDonut"
             [p-series]="participacaoUltimaSerie()"
-            [p-height]="320"
+            [p-height]="380"
           />
         </div>
         <po-table
@@ -77,6 +79,7 @@
         </div>
         @if (itensUltima().length) {
           <po-chart
+            (p-series-click)="mostrarValor($event)"
             [p-title]="'Registros por tabela na análise #' + (ultima()?.id ?? '')"
             [p-type]="tipoBarra"
             [p-series]="tabelasUltimaSerie()"
@@ -129,6 +132,7 @@
 
           <div class="graficos">
             <po-chart
+              (p-series-click)="mostrarValor($event)"
               p-title="Total de registros por análise"
               [p-type]="tipoColuna"
               [p-series]="serieTotal()"
@@ -137,6 +141,7 @@
               [p-data-label]="{ fixed: true }"
             />
             <po-chart
+              (p-series-click)="mostrarValor($event)"
               p-title="Evolução das maiores tabelas"
               [p-type]="tipoLinha"
               [p-series]="seriesTabelas()"
@@ -148,6 +153,7 @@
 
           @if (categoriasVariacao().length) {
           <po-chart
+            (p-series-click)="mostrarValor($event)"
             p-title="Diferença por tabela (comparada menos base)"
             [p-type]="tipoBarra"
             [p-series]="serieVariacao()"
@@ -240,6 +246,7 @@
 <po-modal #modalItens [p-title]="'Análise #' + (analiseAberta()?.id ?? '')" p-size="lg">
   @if (itensAbertos().length) {
     <po-chart
+      (p-series-click)="mostrarValor($event)"
       p-title="Registros por tabela"
       [p-type]="tipoBarra"
       [p-series]="tabelasAbertasSerie()"
@@ -317,6 +324,7 @@
 
         @if (r.itens.length) {
           <po-chart
+            (p-series-click)="mostrarValor($event)"
             p-title="Registros por tabela"
             [p-type]="tipoBarra"
             [p-series]="tabelasResultadoSerie()"

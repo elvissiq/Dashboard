@@ -28,9 +28,10 @@ type ItemGrafico = { tabela: string; nome: string; quantidade: number; inclusoes
 const porTabela = <T extends ItemGrafico>(itens: T[]) => [...itens].sort((a, b) => b.quantidade - a.quantidade).slice(0, 15);
 const serieTabelas = (itens: ItemGrafico[]): PoChartSerie[] => {
   const top = porTabela(itens);
-  const series: PoChartSerie[] = [{ label: 'Registros', data: top.map((i) => i.quantidade), color: '#0c9abe' }];
+  const dica = '**{name}** - {seriesName}: {value}';
+  const series: PoChartSerie[] = [{ label: 'Registros', data: top.map((i) => i.quantidade), color: '#0c9abe', tooltip: dica }];
   if (top.some((i) => i.inclusoes)) {
-    series.push({ label: 'Inclusões no período', data: top.map((i) => i.inclusoes ?? 0), color: '#f2a93b' });
+    series.push({ label: 'Inclusões no período', data: top.map((i) => i.inclusoes ?? 0), color: '#f2a93b', tooltip: dica });
   }
   return series;
 };
@@ -38,10 +39,17 @@ const alturaBarras = (n: number) => Math.max(220, Math.min(n, 15) * 38 + 90);
 /** Fatia de registros por tabela (top 6 + "Outras"), para o gráfico de rosca. */
 const serieParticipacao = (itens: ItemGrafico[]): PoChartSerie[] => {
   const ord = [...itens].filter((i) => i.quantidade > 0).sort((a, b) => b.quantidade - a.quantidade);
-  const top = ord.slice(0, 6).map((i) => ({ label: `${i.tabela} · ${i.nome}`, data: i.quantidade }));
+  const total = ord.reduce((s, i) => s + i.quantidade, 0);
+  const fatia = (label: string, data: number): PoChartSerie => ({
+    label,
+    data,
+    tooltip: `**${label}**\n${fmt(data)} registros (${((data / (total || 1)) * 100).toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%)`,
+  });
+  const top = ord.slice(0, 6).map((i) => fatia(`${i.tabela} - ${i.nome}`, i.quantidade));
   const resto = ord.slice(6).reduce((s, i) => s + i.quantidade, 0);
-  return resto ? [...top, { label: 'Outras', data: resto }] : top;
+  return resto ? [...top, fatia('Outras', resto)] : top;
 };
+const fmt = (n: number) => Number(n ?? 0).toLocaleString('pt-BR');
 const br = (iso: string) => (iso ? iso.slice(0, 10).split('-').reverse().join('/') : '');
 
 @Component({
@@ -318,6 +326,20 @@ export class ClienteDetalhe implements OnInit {
   }
 
   // ---------------------------------------------------------------- ações
+  /** Clique numa barra ou fatia: mostra "Tabela - Quantidade". */
+  mostrarValor(e: { label?: string; data?: unknown; category?: string }) {
+    const valor = fmt(Number(e?.data ?? 0));
+    if (!e?.category) {
+      this.aviso.information(`${e?.label ?? ''}: ${valor} registros`);
+      return;
+    }
+    const itens: ItemGrafico[] = [...(this.resultado()?.itens ?? []), ...this.itensAbertos(), ...this.itensUltima()];
+    const nome = itens.find((i) => i.tabela === e.category)?.nome;
+    const rotulo = nome ? `${e.category} - ${nome}` : e.category;
+    const serie = e.label && e.label !== 'Registros' ? ` (${e.label})` : '';
+    this.aviso.information(`${rotulo}${serie}: ${valor}${serie ? '' : ' registros'}`);
+  }
+
   verItens(a: Analise) {
     this.analiseAberta.set(a);
     this.itensAbertos.set([]);
