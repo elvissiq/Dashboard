@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS analise_itens (
     tabela      TEXT NOT NULL,
     nome        TEXT,
     quantidade  INTEGER NOT NULL,
+    inclusoes   INTEGER,
     PRIMARY KEY (analise_id, tabela)
 );
 CREATE INDEX IF NOT EXISTS idx_analises_cliente ON analises(cliente_id, criado_em);
@@ -100,6 +101,8 @@ def inicializar(caminho: str | None = None) -> None:
         colunas = {r[1] for r in con.execute("PRAGMA table_info(usuarios)")}
         if "tema" not in colunas:
             con.execute("ALTER TABLE usuarios ADD COLUMN tema TEXT NOT NULL DEFAULT 'Sistema'")
+        if "inclusoes" not in {r[1] for r in con.execute("PRAGMA table_info(analise_itens)")}:
+            con.execute("ALTER TABLE analise_itens ADD COLUMN inclusoes INTEGER")
 
 
 def obter_tema(email: str, caminho: str | None = None) -> str:
@@ -190,8 +193,8 @@ def salvar_analise(cliente_id: int, data_inicio: date, data_fim: date, filial: s
         )
         analise_id = cur.lastrowid
         con.executemany(
-            "INSERT INTO analise_itens (analise_id, tabela, nome, quantidade) VALUES (?, ?, ?, ?)",
-            [(analise_id, i["tabela"], i["nome"], int(i["quantidade"])) for i in itens],
+            "INSERT INTO analise_itens (analise_id, tabela, nome, quantidade, inclusoes) VALUES (?, ?, ?, ?, ?)",
+            [(analise_id, i["tabela"], i["nome"], int(i["quantidade"]), i.get("inclusoes")) for i in itens],
         )
         return analise_id
 
@@ -214,7 +217,7 @@ def itens_das_analises(analise_ids: list[int], caminho: str | None = None) -> li
         return []
     marcadores = ",".join("?" * len(analise_ids))
     sql = f"""
-        SELECT i.analise_id, i.tabela, i.nome, i.quantidade, a.criado_em, a.data_inicio, a.data_fim, a.descricao
+        SELECT i.analise_id, i.tabela, i.nome, i.quantidade, i.inclusoes, a.criado_em, a.data_inicio, a.data_fim, a.descricao
         FROM analise_itens i JOIN analises a ON a.id = i.analise_id
         WHERE i.analise_id IN ({marcadores}) ORDER BY a.criado_em, i.tabela
     """

@@ -11,7 +11,7 @@ from . import db
 from .estilo import cabecalho
 from .comparacao import diferenca, matriz, rotulo_analise
 from .config import MAPA_MODULOS
-from .protheus import ProtheusErro, consultar_tabela
+from .protheus import EndpointNaoEncontrado, ProtheusErro, consultar_tabela
 
 
 def _br(n) -> str:
@@ -174,7 +174,8 @@ def _historico(analises: list[dict], usuario: dict) -> None:
 
     a = analises[linhas[0]]
     itens = db.itens_das_analises([a["id"]])
-    _mostrar_resultado([{"tabela": i["tabela"], "nome": i["nome"], "quantidade": i["quantidade"]} for i in itens],
+    _mostrar_resultado([{"tabela": i["tabela"], "nome": i["nome"], "quantidade": i["quantidade"],
+                         "inclusoes": i.get("inclusoes")} for i in itens],
                        chave=f"det_{a['id']}")
     with st.popover("🗑️ Excluir esta análise"):
         st.write("Esta ação não pode ser desfeita.")
@@ -243,6 +244,7 @@ def _nova_analise(cliente: dict, usuario: dict) -> None:
     ultima = st.session_state.get("ultima_analise")
     if ultima and ultima["cliente_id"] == cliente["id"]:
         st.success(f"Análise nº {ultima['id']} salva. Ela já aparece no histórico e na comparação.")
+        _avisar_sem_auditoria(ultima.get("sem_auditoria", []), ultima.get("criadas", []))
         _mostrar_resultado(ultima["itens"], chave=f"nova_{ultima['id']}")
         if st.button("Fazer outra análise"):
             st.session_state.pop("ultima_analise", None)
@@ -264,6 +266,11 @@ def _nova_analise(cliente: dict, usuario: dict) -> None:
         data_fim = c2.date_input("Até", datetime.now() + timedelta(days=1), format="DD/MM/YYYY")
         modulos = st.multiselect("Módulos", list(MAPA_MODULOS.keys()), placeholder="Selecione os módulos")
         descricao = st.text_input("Descrição (opcional)", placeholder="Ex: Antes do treinamento de compras")
+        criar_campos = st.checkbox(
+            "Criar os campos de auditoria nas tabelas que não tiverem",
+            help="Cria S_T_A_M_P_ e I_N_S_D_T na tabela do banco do cliente. Precisa de acesso exclusivo à tabela "
+                 "(ninguém usando), então prefira fora do horário de uso. A contagem começa a partir da criação.",
+        )
         debug = st.checkbox("Modo debug (ver JSON da API)")
         gerar = st.form_submit_button("🚀 Gerar e salvar análise", type="primary", use_container_width=True)
 
@@ -277,15 +284,24 @@ def _nova_analise(cliente: dict, usuario: dict) -> None:
         return
 
     tabelas = sorted({t for m in modulos for t in MAPA_MODULOS[m]})
-    resultados, erro = [], None
+    resultados, sem_auditoria, criadas, erro = [], [], [], None
     barra = st.progress(0.0)
     for i, tabela in enumerate(tabelas):
         barra.progress((i + 1) / len(tabelas), text=f"Consultando {tabela}...")
         try:
-            r = consultar_tabela(url_raiz, usuario_api, senha, filial, tabela, data_inicio, data_fim)
+            r = consultar_tabela(url_raiz, usuario_api, senha, filial, tabela, data_inicio, data_fim, criar_campos)
             if debug:
                 st.write(f"Debug {tabela}:", r["bruto"])
-            resultados.append(r)
+            if r["campos_criados"]:
+                criadas.append(r)
+            if r["auditoria"]:
+                resultados.append(r)
+            else:
+                sem_auditoria.append(r)
+        except EndpointNaoEncontrado as e:
+            st.error(str(e))
+            erro = e
+            break
         except ProtheusErro as e:
             st.error(str(e))
             if "Acesso negado" in str(e):
@@ -298,22 +314,48 @@ def _nova_analise(cliente: dict, usuario: dict) -> None:
     barra.empty()
 
     db.atualizar_conexao(cliente["id"], url_raiz.strip(), usuario_api.strip(), filial.strip())
-    if erro or not resultados:
+    if erro:
         st.warning("A análise não foi salva porque a consulta não terminou.")
+        return
+    if not resultados:
+        _avisar_sem_auditoria(sem_auditoria, criadas)
+        st.warning("A análise não foi salva porque nenhuma tabela tem os campos de auditoria.")
         return
 
     analise_id = db.salvar_analise(cliente["id"], data_inicio, data_fim, filial.strip(), modulos,
                                    resultados, usuario["email"], descricao.strip())
     # Recarrega a tela para o histórico e a comparação já incluírem a nova análise
-    st.session_state.ultima_analise = {"id": analise_id, "cliente_id": cliente["id"], "itens": resultados}
+    st.session_state.ultima_analise = {"id": analise_id, "cliente_id": cliente["id"], "itens": resultados,
+                                       "sem_auditoria": sem_auditoria, "criadas": criadas}
     st.rerun()
+
+
+def _avisar_sem_auditoria(sem_auditoria: list[dict], criadas: list[dict]) -> None:
+    if criadas:
+        st.info("Campos de auditoria criados agora em: " + ", ".join(f"{c['nome']} ({c['tabela']})" for c in criadas)
+                + ". Essas tabelas começam a ser contabilizadas a partir das próximas inclusões e alterações.")
+    if not sem_auditoria:
+        return
+    with st.expander(f"⚠️ {len(sem_auditoria)} tabela(s) sem campos de auditoria, fora da contagem", expanded=True):
+        st.dataframe(
+            pd.DataFrame([{"Tabela": t["nome"], "Código": t["tabela"], "Motivo": t["mensagem"]} for t in sem_auditoria]),
+            hide_index=True, use_container_width=True,
+        )
+        st.caption("Para incluí-las, gere a análise de novo marcando **Criar os campos de auditoria nas tabelas que "
+                   "não tiverem**, de preferência fora do horário de uso do cliente.")
 
 
 def _mostrar_resultado(itens: list[dict], chave: str) -> None:
     if not itens:
         st.info("Sem dados.")
         return
-    df = pd.DataFrame([{"Tabela": i["nome"], "Código": i["tabela"], "Quantidade": int(i["quantidade"])} for i in itens])
+    linhas = []
+    for i in itens:
+        linha = {"Tabela": i["nome"], "Código": i["tabela"], "Quantidade": int(i["quantidade"])}
+        if i.get("inclusoes") is not None:
+            linha["Inclusões"] = int(i["inclusoes"])
+        linhas.append(linha)
+    df = pd.DataFrame(linhas)
     df = df.sort_values("Quantidade", ascending=False)
     st.metric("Total de registros no período", _br(df["Quantidade"].sum()))
     c1, c2 = st.columns([2, 1])
